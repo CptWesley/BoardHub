@@ -54,6 +54,29 @@ internal sealed class GitHubWorkItem(WebApiClient api, IssueDto issue) : IWorkIt
         return [.. children.Select(child => new GitHubWorkItem(api, child))];
     }
 
+    public async Task<IReadOnlyList<IWorkItem>> GetRelatedWorkItemsAsync(CancellationToken cancellationToken = default)
+    {
+        var related = await Task.WhenAll(
+            api.GetAllPagesAsync<IssueDto>($"{ApiPath}/dependencies/blocked_by?per_page=100", cancellationToken),
+            api.GetAllPagesAsync<IssueDto>($"{ApiPath}/dependencies/blocking?per_page=100", cancellationToken)).ConfigureAwait(false);
+        return [.. related.SelectMany(issues => issues).Select(other => new GitHubWorkItem(api, other))];
+    }
+
+    public async Task<IReadOnlyList<IPullRequest>> GetPullRequestsAsync(CancellationToken cancellationToken = default)
+    {
+        var links = await GitHubLinks.GetClosingPullRequestsAsync(api, WorkspacePath, issue.Number, cancellationToken).ConfigureAwait(false);
+        var pulls = await Task.WhenAll(links.Select(link => api.FindAsync<PullRequestDto>(
+            $"repos/{link.Repository.NameWithOwner}/pulls/{link.Number}", cancellationToken))).ConfigureAwait(false);
+        return
+        [
+            .. pulls
+                .OfType<PullRequestDto>()
+                .OrderByDescending(pull => pull.CreatedAt)
+                // Only the source of a pull request can be without a repository.
+                .Select(pull => new GitHubPullRequest(api, pull.Base.Repo!, pull)),
+        ];
+    }
+
     public async Task<IReadOnlyList<IDiscussion>> GetDiscussionsAsync(CancellationToken cancellationToken = default)
     {
         var comments = await api.GetAllPagesAsync<CommentDto>(

@@ -71,6 +71,46 @@ public class GitHubTests
     }
 
     [Fact]
+    public async Task RelatedWorkItems_AreTheDependencies()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On("GET /repos/o/r/issues/1", Issue(1))
+            .On("GET /repos/o/r/issues/1/dependencies/blocked_by?per_page=100", $"[{Issue(3)}]")
+            .On("GET /repos/o/r/issues/1/dependencies/blocking?per_page=100", $"[{Issue(7, repository: "o/other")}]");
+
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+        var related = await item.GetRelatedWorkItemsAsync(Token);
+
+        Assert.Equal(["o/r 3", "o/other 7"], related.Select(other => $"{other.WorkspacePath} {other.Id}"));
+    }
+
+    [Fact]
+    public async Task WorkItemPullRequests_AreTheReadableOnesThatCloseTheIssue()
+    {
+        static string Base(string repository) => $$"""
+            ,"base":{"ref":"main","repo":{"full_name":"{{repository}}","name":"r","html_url":"https://github.com/{{repository}}"} }
+            """;
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On("GET /repos/o/r/issues/1", Issue(1))
+            .On("POST /graphql", """
+                {"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[
+                   {"number":5,"repository":{"nameWithOwner":"o/r"}},null,{"number":2,"repository":{"nameWithOwner":"o/other"}}]}}}},
+                 "errors":[{"message":"Resource protected by organization SAML enforcement."}]}
+                """)
+            .On("GET /repos/o/r/pulls/5", Pull(5, Base("o/r")))
+            .On("GET /repos/o/other/pulls/2", Pull(2, Base("o/other") + ",\"created_at\":\"2026-02-01T00:00:00Z\""));
+
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+        var pulls = await item.GetPullRequestsAsync(Token);
+
+        Assert.Equal(["o/other 2", "o/r 5"], pulls.Select(pull => $"{pull.WorkspacePath} {pull.Id}"));
+        var body = _server.Requests.Single(request => request.Request == "POST /graphql").Body!;
+        Assert.Contains("issue(number: $number) { closedByPullRequestsReferences(first: 100, includeClosedPrs: true) {", body);
+    }
+
+    [Fact]
     public async Task PullRequests_DistinguishMergedFromClosed()
     {
         var workspace = await GetWorkspaceAsync();

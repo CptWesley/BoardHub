@@ -75,6 +75,7 @@ internal sealed class RepositoryDto
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public bool IsDisabled { get; set; }
+    public ProjectDto Project { get; set; } = new();
 }
 
 internal sealed class LabelDto

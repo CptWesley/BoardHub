@@ -12,6 +12,12 @@ internal sealed class AzureDevOpsWorkItem(
 {
     private const string ParentRelation = "System.LinkTypes.Hierarchy-Reverse";
     private const string ChildRelation = "System.LinkTypes.Hierarchy-Forward";
+    private const string ArtifactRelation = "ArtifactLink";
+
+    /// <summary>Links to work items in other organizations, whose ids mean something else here.</summary>
+    private const string RemoteRelationPrefix = "System.LinkTypes.Remote.";
+
+    private const string PullRequestUrlPrefix = "vstfs:///Git/PullRequestId/";
 
     public string Id { get; } = item.Id.ToString(CultureInfo.InvariantCulture);
 
@@ -45,12 +51,32 @@ internal sealed class AzureDevOpsWorkItem(
 
     public async Task<IWorkItem?> GetParentAsync(CancellationToken cancellationToken = default)
     {
-        var parents = await organization.GetWorkItemsAsync(RelatedIds(ParentRelation), cancellationToken).ConfigureAwait(false);
+        var parents = await organization.GetWorkItemsAsync(LinkedIds(link => link.Rel == ParentRelation), cancellationToken).ConfigureAwait(false);
         return parents.FirstOrDefault();
     }
 
     public async Task<IReadOnlyList<IWorkItem>> GetChildrenAsync(CancellationToken cancellationToken = default) =>
-        await organization.GetWorkItemsAsync(RelatedIds(ChildRelation), cancellationToken).ConfigureAwait(false);
+        await organization.GetWorkItemsAsync(LinkedIds(link => link.Rel == ChildRelation), cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<IWorkItem>> GetRelatedWorkItemsAsync(CancellationToken cancellationToken = default) =>
+        await organization.GetWorkItemsAsync(LinkedIds(IsRelatedWorkItem), cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<IPullRequest>> GetPullRequestsAsync(CancellationToken cancellationToken = default)
+    {
+        var ids = LinkedIds(link =>
+            link.Rel == ArtifactRelation && link.Url.StartsWith(PullRequestUrlPrefix, StringComparison.OrdinalIgnoreCase));
+
+        // Pull requests can live in another project than the work item, but their ids are unique within the organization.
+        var pulls = await Task.WhenAll(ids.Select(id => organization.Api.FindAsync<PullRequestDto>(
+            $"{organization.UrlPath()}/_apis/git/pullrequests/{id}?api-version=7.1", cancellationToken))).ConfigureAwait(false);
+        return
+        [
+            .. pulls
+                .OfType<PullRequestDto>()
+                .OrderByDescending(pull => pull.PullRequestId)
+                .Select(pull => new AzureDevOpsPullRequest(organization, pull.Repository.Project, pull)),
+        ];
+    }
 
     public async Task<IReadOnlyList<IDiscussion>> GetDiscussionsAsync(CancellationToken cancellationToken = default)
     {
@@ -72,11 +98,19 @@ internal sealed class AzureDevOpsWorkItem(
         return discussions;
     }
 
-    // The URL of a relation ends with the id: https://dev.azure.com/organization/_apis/wit/workItems/42
-    private List<int> RelatedIds(string relation) =>
+    // Projects can define their own link types, so recognize the relations that are something else instead.
+    private static bool IsRelatedWorkItem(RelationDto link) =>
+        link.Rel is not (ParentRelation or ChildRelation or ArtifactRelation or "AttachedFile" or "Hyperlink")
+        && !link.Rel.StartsWith(RemoteRelationPrefix, StringComparison.Ordinal);
+
+    // The URL of a link ends with the id: https://dev.azure.com/organization/_apis/wit/workItems/42 for a work item,
+    // vstfs:///Git/PullRequestId/project%2frepository%2f42 for a pull request. Items can be linked in several ways at once.
+    private List<int> LinkedIds(Func<RelationDto, bool> predicate) =>
     [
         .. (item.Relations ?? [])
-            .Where(candidate => candidate.Rel == relation)
-            .Select(candidate => int.Parse(candidate.Url.Substring(candidate.Url.LastIndexOf('/') + 1), CultureInfo.InvariantCulture)),
+            .Where(predicate)
+            .Select(link => Uri.UnescapeDataString(link.Url))
+            .Select(url => int.Parse(url.Substring(url.LastIndexOf('/') + 1), CultureInfo.InvariantCulture))
+            .Distinct(),
     ];
 }

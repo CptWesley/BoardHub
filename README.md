@@ -16,6 +16,8 @@ await foreach (var item in workspace!.GetWorkItemsAsync(WorkItemState.Open))
 {
     var parent = await item.GetParentAsync();
     var children = await item.GetChildrenAsync();
+    var related = await item.GetRelatedWorkItemsAsync();
+    var pullRequests = await item.GetPullRequestsAsync();
     var discussions = await item.GetDiscussionsAsync();
 }
 
@@ -27,12 +29,17 @@ foreach (var pullRequest in await workspace.GetPullRequestsByCommitAsync("<full 
 ```
 
 Without an authentication argument, as in `new GitHubPlatform()`, access is anonymous: only public repositories and
-projects can be read, and GitHub applies a much lower rate limit. GitHub also refuses to tell which issues are linked to a
-pull request without authentication.
+projects can be read, and GitHub applies a much lower rate limit. GitHub also refuses to tell which issues and pull
+requests are linked to each other without authentication.
 
 On GitHub, the work items of a pull request are the issues that merging it closes: those linked manually or with a keyword
-such as `Fixes #1`. Issues that are only mentioned are not included. On Azure DevOps, finding the pull requests of a commit
-takes a request for every repository in the project.
+such as `Fixes #1`. Issues that are only mentioned are not included. Likewise, the pull
+requests of an issue are those that close it, not every one that mentions it. On Azure DevOps, finding the pull requests of
+a commit takes a request for every repository in the project.
+
+Related work items are those linked outside the hierarchy. On Azure DevOps, that is every other type of link between work
+items, custom ones included, but not links to other organizations. On GitHub, it is the issues that block an issue or are
+blocked by it; duplicates and mentions are not included.
 
 Platforms are thread-safe and don't need to be disposed. They share one connection pool, whose connections are replaced
 periodically so that DNS changes are picked up.
@@ -45,6 +52,7 @@ periodically so that DNS changes are picked up.
 | `Kind`         | Issue type                                   | Work item type                  |
 | `IPullRequest` | Pull request                                 | Pull request                    |
 | Linked items   | Issues closed by the pull request            | Linked work items               |
+| Related items  | Issue dependencies                           | All other work item links       |
 | `IDiscussion`  | Comment, review summary or review thread     | Comment or pull request thread  |
 
 ## Interactive sign-in

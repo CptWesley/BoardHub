@@ -65,10 +65,10 @@ internal sealed class PullRequestDto
     public DateTime? MergedAt { get; set; }
 }
 
-/// <summary>The response to the GraphQL query for linked issues. Unlike the REST API, GraphQL uses camel case.</summary>
-internal sealed class LinkedIssuesResponseDto
+/// <summary>The response to a GraphQL query for links. Unlike the REST API, GraphQL uses camel case.</summary>
+internal sealed class LinksResponseDto
 {
-    public LinkedIssuesDataDto? Data { get; set; }
+    public LinksDataDto? Data { get; set; }
     public List<GraphQLErrorDto>? Errors { get; set; }
 }
 
@@ -77,35 +77,45 @@ internal sealed class GraphQLErrorDto
     public string Message { get; set; } = "";
 }
 
-internal sealed class LinkedIssuesDataDto
+internal sealed class LinksDataDto
 {
-    public LinkedIssuesRepositoryDto? Repository { get; set; }
+    public LinksRepositoryDto? Repository { get; set; }
 }
 
-internal sealed class LinkedIssuesRepositoryDto
+/// <summary>Only has the item that was asked for.</summary>
+internal sealed class LinksRepositoryDto
 {
     [JsonPropertyName("pullRequest")]
-    public LinkedIssuesPullRequestDto? PullRequest { get; set; }
+    public PullRequestLinksDto? PullRequest { get; set; }
+
+    public IssueLinksDto? Issue { get; set; }
 }
 
-internal sealed class LinkedIssuesPullRequestDto
+internal sealed class PullRequestLinksDto
 {
     [JsonPropertyName("closingIssuesReferences")]
-    public LinkedIssuesConnectionDto? ClosingIssuesReferences { get; set; }
+    public LinkConnectionDto? ClosingIssuesReferences { get; set; }
 }
 
-internal sealed class LinkedIssuesConnectionDto
+internal sealed class IssueLinksDto
 {
-    public List<LinkedIssueDto?>? Nodes { get; set; }
+    [JsonPropertyName("closedByPullRequestsReferences")]
+    public LinkConnectionDto? ClosedByPullRequestsReferences { get; set; }
 }
 
-internal sealed class LinkedIssueDto
+internal sealed class LinkConnectionDto
+{
+    public List<LinkDto?>? Nodes { get; set; }
+}
+
+/// <summary>A linked issue or pull request.</summary>
+internal sealed class LinkDto
 {
     public int Number { get; set; }
-    public LinkedIssueRepositoryDto Repository { get; set; } = new();
+    public LinkRepositoryDto Repository { get; set; } = new();
 }
 
-internal sealed class LinkedIssueRepositoryDto
+internal sealed class LinkRepositoryDto
 {
     [JsonPropertyName("nameWithOwner")]
     public string NameWithOwner { get; set; } = "";

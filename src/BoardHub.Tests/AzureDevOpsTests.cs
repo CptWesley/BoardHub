@@ -25,8 +25,11 @@ public class AzureDevOpsTests
          "System.CreatedBy":{"displayName":"Ann"},"System.CreatedDate":"2026-01-02T03:04:05.67Z","System.Tags":"x; y"},"relations":[{{relations}}]}
         """;
 
-    private static string Relation(string direction, int id) =>
-        $$"""{"rel":"System.LinkTypes.Hierarchy-{{direction}}","url":"https://dev.azure.com/org/_apis/wit/workItems/{{id}}"}""";
+    private static string Relation(string direction, int id) => Link($"System.LinkTypes.Hierarchy-{direction}", id);
+
+    private static string Link(string type, int id) => Link(type, $"https://dev.azure.com/org/_apis/wit/workItems/{id}");
+
+    private static string Link(string type, string url) => $$"""{"rel":"{{type}}","url":"{{url}}"}""";
 
     private static string List(IEnumerable<string> items) => "{\"value\":[" + string.Join(',', items) + "]}";
 
@@ -95,6 +98,81 @@ public class AzureDevOpsTests
         Assert.Equal(["x", "y"], item.Labels);
         Assert.Equal("Ann", item.Author);
         Assert.Equal("https://dev.azure.com/org/My%20Project/_workitems/edit/1", item.Url.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task RelatedWorkItems_AreAllOtherLinksWithinTheOrganization()
+    {
+        var workspace = await GetWorkspaceAsync();
+        string[] relations =
+        [
+            Relation("Forward", 9),
+            Relation("Reverse", 4),
+            Link("System.LinkTypes.Related", 8),
+            Link("System.LinkTypes.Dependency-Forward", 3),
+            Link("System.LinkTypes.Duplicate-Reverse", 8),
+            Link("Contoso.LinkTypes.Custom", 6),
+            Link("System.LinkTypes.Remote.Related", "https://dev.azure.com/other/_apis/wit/workItems/5"),
+            Link("ArtifactLink", "vstfs:///Git/PullRequestId/p%2fr%2f7"),
+            Link("AttachedFile", "https://dev.azure.com/org/_apis/wit/attachments/098a279a"),
+            Link("Hyperlink", "https://example.com/"),
+        ];
+        _server
+            .On(Item1, Item(1, relations: string.Join(',', relations)))
+            .On(Batch, List([Item(3), Item(6), Item(8)]));
+
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+        var related = await item.GetRelatedWorkItemsAsync(Token);
+
+        Assert.Equal(["8", "3", "6"], related.Select(other => other.Id));
+        Assert.Contains("\"ids\":[8,3,6]", _server.Requests.Last().Body);
+    }
+
+    [Fact]
+    public async Task WorkItemPullRequests_CrossProjectsAndOmitUnreadableOnes()
+    {
+        static string Pull(int id, string project) => $$"""
+            {"pullRequestId":{{id}},"title":"p","status":"completed","creationDate":"2026-01-01T00:00:00Z",
+             "sourceRefName":"refs/heads/x","targetRefName":"refs/heads/main",
+             "repository":{"id":"guid","name":"repo","project":{"id":"guid","name":"{{project}}"} }
+            }
+            """;
+        const string pulls = "GET /org/_apis/git/pullrequests";
+        var workspace = await GetWorkspaceAsync();
+        string[] relations =
+        [
+            Link("ArtifactLink", "vstfs:///Git/PullRequestId/p%2fr%2f6"),
+            Link("ArtifactLink", "vstfs:///Git/PullRequestId/p%2Fr%2F7"),
+            Link("ArtifactLink", "vstfs:///Git/PullRequestId/p%2Fr%2F8"),
+            Link("ArtifactLink", "vstfs:///Git/Commit/p%2Fr%2F0123456789abcdef"),
+            Link("ArtifactLink", "vstfs:///GitHub/PullRequest/guid%2F9"),
+            Link("System.LinkTypes.Related", 5),
+        ];
+        _server
+            .On(Item1, Item(1, relations: string.Join(',', relations)))
+            .On($"{pulls}/6?api-version=7.1", Pull(6, "My Project"))
+            .On($"{pulls}/7?api-version=7.1", """{"message":"TF401180"}""", HttpStatusCode.NotFound)
+            .On($"{pulls}/8?api-version=7.1", Pull(8, "Other"))
+            .On("GET /org/Other/_apis/git/repositories/guid/pullRequests/8/workitems?api-version=7.1", """{"value":[]}""");
+
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+        var linked = await item.GetPullRequestsAsync(Token);
+
+        Assert.Equal(["org/Other 8", "org/My Project 6"], linked.Select(pull => $"{pull.WorkspacePath} {pull.Id}"));
+        Assert.Equal("https://dev.azure.com/org/Other/_git/repo/pullrequest/8", linked[0].Url.AbsoluteUri);
+        Assert.Empty(await linked[0].GetWorkItemsAsync(Token));
+    }
+
+    [Fact]
+    public async Task WorkItemWithoutLinks_NeedsNoFurtherRequests()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On(Item1, """{"id":1,"fields":{"System.TeamProject":"My Project"}}""");
+
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+
+        Assert.Empty(await item.GetRelatedWorkItemsAsync(Token));
+        Assert.Empty(await item.GetPullRequestsAsync(Token));
     }
 
     [Fact]
