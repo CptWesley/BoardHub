@@ -1,0 +1,162 @@
+using System.Net;
+using BoardHub.AzureDevOps;
+using BoardHub.Core;
+using BoardHub.GitHub;
+
+namespace BoardHub.Tests;
+
+public class DeviceFlowTests
+{
+    private const string GitHubCode = "POST /login/device/code";
+    private const string GitHubToken = "POST /login/oauth/access_token";
+    private const string EntraCode = "POST /contoso.com/oauth2/v2.0/devicecode";
+    private const string EntraToken = "POST /contoso.com/oauth2/v2.0/token";
+    private const string Code = """
+        {"device_code":"device","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}
+        """;
+    private const string Pending = """{"error":"authorization_pending"}""";
+
+    private readonly StubServer _server = new();
+    private readonly List<DeviceCodePrompt> _prompts = [];
+    private readonly List<double> _delays = [];
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private GitHubDeviceFlowAuthentication CreateGitHub() => new("client", PromptAsync, "repo", _server.CreateClient, DelayAsync);
+
+    private Task PromptAsync(DeviceCodePrompt prompt, CancellationToken cancellationToken)
+    {
+        _prompts.Add(prompt);
+        return Task.CompletedTask;
+    }
+
+    private async Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        _delays.Add(delay.TotalSeconds);
+        await Task.Yield();
+    }
+
+    private static async Task<string?> AuthenticateAsync(IGitHubAuthentication authentication)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/");
+        await authentication.AuthenticateAsync(request, Token);
+        return request.Headers.Authorization?.ToString();
+    }
+
+    [Fact]
+    public async Task GitHub_PromptsOnceAndPollsAtTheRequestedPace()
+    {
+        _server
+            .On(GitHubCode, Code)
+            .On(GitHubToken, Pending)
+            .On(GitHubToken, """{"error":"slow_down","interval":10}""")
+            .On(GitHubToken, """{"access_token":"a","token_type":"bearer","scope":"repo"}""");
+        var authentication = CreateGitHub();
+
+        var headers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => AuthenticateAsync(authentication)));
+
+        Assert.All(headers, header => Assert.Equal("Bearer a", header));
+        Assert.Equal([5, 5, 10], _delays);
+        var prompt = Assert.Single(_prompts);
+        Assert.Equal("WDJB-MJHT", prompt.UserCode);
+        Assert.Equal("https://github.com/login/device", prompt.VerificationUri.AbsoluteUri);
+        Assert.Equal("client_id=client&scope=repo", _server.Requests[0].Body);
+        Assert.Equal(
+            "client_id=client&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code=device",
+            _server.Requests[1].Body);
+    }
+
+    [Fact]
+    public async Task ExpiredToken_IsRefreshedWithTheLatestRefreshToken()
+    {
+        _server
+            .On(GitHubCode, Code)
+            .On(GitHubToken, """{"access_token":"a","expires_in":0,"refresh_token":"r1"}""")
+            .On(GitHubToken, """{"access_token":"b","expires_in":0,"refresh_token":"r2"}""")
+            .On(GitHubToken, """{"access_token":"c","expires_in":28800,"refresh_token":"r3"}""");
+        var authentication = CreateGitHub();
+
+        Assert.Equal("Bearer a", await AuthenticateAsync(authentication));
+        Assert.Equal("Bearer b", await AuthenticateAsync(authentication));
+        Assert.Equal("Bearer c", await AuthenticateAsync(authentication));
+        Assert.Equal("Bearer c", await AuthenticateAsync(authentication));
+
+        Assert.Single(_prompts);
+        Assert.Contains("refresh_token=r1", _server.Requests[2].Body);
+        Assert.Contains("refresh_token=r2", _server.Requests[3].Body);
+    }
+
+    [Fact]
+    public async Task RejectedRefreshToken_PromptsAgain()
+    {
+        _server
+            .On(GitHubCode, Code).On(GitHubToken, """{"access_token":"a","expires_in":0,"refresh_token":"r"}""")
+            .On(GitHubToken, """{"error":"bad_refresh_token"}""")
+            .On(GitHubCode, Code).On(GitHubToken, """{"access_token":"b"}""");
+        var authentication = CreateGitHub();
+
+        await AuthenticateAsync(authentication);
+
+        Assert.Equal("Bearer b", await AuthenticateAsync(authentication));
+        Assert.Equal(2, _prompts.Count);
+    }
+
+    [Fact]
+    public async Task OutageDuringRefresh_KeepsTheSession()
+    {
+        _server
+            .On(GitHubCode, Code).On(GitHubToken, """{"access_token":"a","expires_in":0,"refresh_token":"r"}""")
+            .On(GitHubToken, "<html>", HttpStatusCode.BadGateway, type: "text/html")
+            .On(GitHubToken, """{"access_token":"b"}""");
+        var authentication = CreateGitHub();
+        await AuthenticateAsync(authentication);
+
+        var exception = await Assert.ThrowsAsync<PlatformException>(() => AuthenticateAsync(authentication));
+
+        Assert.Equal(HttpStatusCode.BadGateway, exception.StatusCode);
+        Assert.Equal("Bearer b", await AuthenticateAsync(authentication));
+        Assert.Single(_prompts);
+    }
+
+    [Fact]
+    public async Task DeniedSignIn_FailsWithTheReason()
+    {
+        _server.On(GitHubCode, Code).On(GitHubToken, """{"error":"access_denied","error_description":"The user said no."}""");
+
+        var exception = await Assert.ThrowsAsync<PlatformException>(() => AuthenticateAsync(CreateGitHub()));
+
+        Assert.Contains("The user said no.", exception.Message);
+    }
+
+    [Fact]
+    public async Task UnknownClient_FailsWithoutPrompting()
+    {
+        _server.On(GitHubCode, """{"error":"Not Found"}""", HttpStatusCode.NotFound);
+
+        await Assert.ThrowsAsync<PlatformException>(() => AuthenticateAsync(CreateGitHub()));
+
+        Assert.Empty(_prompts);
+    }
+
+    [Fact]
+    public async Task AzureDevOps_SignsInToTheTenantWhenTheFirstRequestIsSent()
+    {
+        _server
+            .On(EntraCode, Code)
+            .On(EntraToken, Pending, HttpStatusCode.BadRequest)
+            .On(EntraToken, """{"access_token":"a","token_type":"Bearer","expires_in":3599,"refresh_token":"r"}""")
+            .On("GET /org/_apis/projects/p?api-version=7.1", """{"name":"p"}""");
+        var platform = new AzureDevOpsPlatform(
+            new AzureDevOpsDeviceFlowAuthentication("client", PromptAsync, "contoso.com", _server.CreateClient, DelayAsync),
+            _server.CreateClient);
+        Assert.Empty(_server.Requests);
+
+        Assert.NotNull(await platform.GetWorkspaceAsync("org/p", Token));
+
+        Assert.Single(_prompts);
+        Assert.Equal(
+            "client_id=client&scope=499b84ac-1321-427f-aa17-267ca6975798%2F.default+offline_access",
+            _server.Requests[0].Body);
+        Assert.Equal("Bearer a", _server.Requests[^1].Authorization);
+    }
+}

@@ -34,3 +34,31 @@ periodically so that DNS changes are picked up.
 | `Kind`         | Issue type                                   | Work item type                  |
 | `IPullRequest` | Pull request                                 | Pull request                    |
 | `IDiscussion`  | Comment, review summary or review thread     | Comment or pull request thread  |
+
+## Interactive sign-in
+
+Instead of supplying a personal access token, users can sign in with a browser, on this or any other device:
+
+```csharp
+Task ShowCode(DeviceCodePrompt prompt, CancellationToken cancellationToken)
+{
+    Console.WriteLine($"Open {prompt.VerificationUri} and enter {prompt.UserCode}");
+    return Task.CompletedTask;
+}
+
+IPlatform gitHub = new GitHubPlatform(new GitHubDeviceFlowAuthentication(clientId, ShowCode));
+IPlatform azureDevOps = new AzureDevOpsPlatform(new AzureDevOpsDeviceFlowAuthentication(clientId, ShowCode, tenant));
+```
+
+The first request shows the code and waits until the user has signed in. Tokens are renewed automatically where the
+vendor supports it; once that is no longer possible, the next request shows a new code. Tokens are only kept in memory, so
+users sign in again after a restart.
+
+The client ID comes from an app you register once with the vendor. No client secret is needed.
+
+- **GitHub**: a GitHub App (recommended) or OAuth app, with *Enable Device Flow* checked. Give a GitHub App read-only access
+  to Issues and Pull requests, and install it on the repositories to read. An OAuth app requests the `repo` scope by
+  default, which includes write access, as GitHub has no read-only scope for private repositories.
+- **Azure DevOps**: a Microsoft Entra app registration with *Allow public client flows* enabled and the delegated Azure
+  DevOps permissions `vso.work` and `vso.code`. Without a tenant, any work or school account can sign in, which requires a
+  multitenant registration. Personal Microsoft accounts are not supported.
