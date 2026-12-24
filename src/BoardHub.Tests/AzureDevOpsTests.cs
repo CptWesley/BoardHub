@@ -90,7 +90,7 @@ public class AzureDevOpsTests
             .On(Batch, List([Item(4)]));
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var children = await item.GetChildrenAsync(Token);
+        var children = await item.GetChildrenAsync(Token).ToListAsync(Token);
 
         Assert.Equal(["9", "8"], children.Select(child => child.Id));
         Assert.Equal(WorkItemKind.Story, children[1].Kind);
@@ -122,7 +122,7 @@ public class AzureDevOpsTests
             .On(Batch, List([Item(3), Item(6), Item(8)]));
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var related = await item.GetRelatedWorkItemsAsync(Token);
+        var related = await item.GetRelatedWorkItemsAsync(Token).ToListAsync(Token);
 
         Assert.Equal(["8", "3", "6"], related.Select(other => other.Id));
         Assert.Contains("\"ids\":[8,3,6]", _server.Requests.Last().Body);
@@ -156,11 +156,11 @@ public class AzureDevOpsTests
             .On("GET /org/Other/_apis/git/repositories/guid/pullRequests/8/workitems?api-version=7.1", """{"value":[]}""");
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var linked = await item.GetPullRequestsAsync(Token);
+        var linked = await item.GetPullRequestsAsync(Token).ToListAsync(Token);
 
         Assert.Equal(["org/Other 8", "org/My Project 6"], linked.Select(pull => $"{pull.WorkspacePath} {pull.Id}"));
         Assert.Equal("https://dev.azure.com/org/Other/_git/repo/pullrequest/8", linked[0].Url.AbsoluteUri);
-        Assert.Empty(await linked[0].GetWorkItemsAsync(Token));
+        Assert.Empty(await linked[0].GetWorkItemsAsync(Token).ToListAsync(Token));
     }
 
     [Fact]
@@ -171,8 +171,8 @@ public class AzureDevOpsTests
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
 
-        Assert.Empty(await item.GetRelatedWorkItemsAsync(Token));
-        Assert.Empty(await item.GetPullRequestsAsync(Token));
+        Assert.Empty(await item.GetRelatedWorkItemsAsync(Token).ToListAsync(Token));
+        Assert.Empty(await item.GetPullRequestsAsync(Token).ToListAsync(Token));
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public class AzureDevOpsTests
             .On($"{comments}&continuationToken=n%3D&api-version=7.1-preview.4", """{"comments":[{"text":"b","createdDate":"2026-01-02T00:00:00Z"}]}""");
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var discussions = await item.GetDiscussionsAsync(Token);
+        var discussions = await item.GetDiscussionsAsync(Token).ToListAsync(Token);
 
         Assert.Equal(["a", "b"], discussions.Select(discussion => Assert.Single(discussion.Comments).Content));
     }
@@ -212,7 +212,7 @@ public class AzureDevOpsTests
                 """);
 
         var pull = Assert.Single(await workspace.GetPullRequestsAsync(PullRequestState.Merged, Token).ToListAsync(Token));
-        var discussion = Assert.Single(await pull.GetDiscussionsAsync(Token));
+        var discussion = Assert.Single(await pull.GetDiscussionsAsync(Token).ToListAsync(Token));
 
         Assert.Equal(500, pull.Description!.Length);
         Assert.Equal("feature/x", pull.SourceBranch);
@@ -243,11 +243,11 @@ public class AzureDevOpsTests
             .On(Batch, List([Item(2), Item(3)]))
             .On($"GET {repositories}/b/pullRequests/6/workitems?api-version=7.1", """{"value":[]}""");
 
-        var pulls = await workspace.GetPullRequestsByCommitAsync(hash, Token);
+        var pulls = await workspace.GetPullRequestsByCommitAsync(hash, Token).ToListAsync(Token);
 
         Assert.Equal(["8", "6"], pulls.Select(pull => pull.Id));
-        Assert.Equal(["3", "2"], (await pulls[0].GetWorkItemsAsync(Token)).Select(item => item.Id));
-        Assert.Empty(await pulls[1].GetWorkItemsAsync(Token));
+        Assert.Equal(["3", "2"], (await pulls[0].GetWorkItemsAsync(Token).ToListAsync(Token)).Select(item => item.Id));
+        Assert.Empty(await pulls[1].GetWorkItemsAsync(Token).ToListAsync(Token));
         Assert.Equal(
             $$"""{"queries":[{"type":"commit","items":["{{hash}}"]},{"type":"lastMergeCommit","items":["{{hash}}"]}]}""",
             _server.Requests.First(request => request.Request.Contains("pullrequestquery")).Body);
@@ -258,8 +258,8 @@ public class AzureDevOpsTests
     {
         var workspace = await GetWorkspaceAsync();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => workspace.GetPullRequestsByCommitAsync("0123abc", Token));
-        await Assert.ThrowsAsync<ArgumentException>(() => workspace.GetPullRequestsByCommitAsync(new string('a', 64), Token));
+        Assert.Throws<ArgumentException>(() => workspace.GetPullRequestsByCommitAsync("0123abc", Token));
+        Assert.Throws<ArgumentException>(() => workspace.GetPullRequestsByCommitAsync(new string('a', 64), Token));
     }
 
     [Fact]

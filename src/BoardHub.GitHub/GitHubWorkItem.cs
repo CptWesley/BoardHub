@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
 
@@ -47,40 +48,42 @@ internal sealed class GitHubWorkItem(WebApiClient api, IssueDto issue) : IWorkIt
         return parent is null ? null : new GitHubWorkItem(api, parent);
     }
 
-    public async Task<IReadOnlyList<IWorkItem>> GetChildrenAsync(CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IWorkItem> GetChildrenAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var children = await api.GetAllPagesAsync<IssueDto>(
-            $"{ApiPath}/sub_issues?per_page=100", cancellationToken).ConfigureAwait(false);
-        return [.. children.Select(child => new GitHubWorkItem(api, child))];
+        var children = api.GetPagedAsync<IssueDto>($"{ApiPath}/sub_issues?per_page=100", cancellationToken);
+        await foreach (var child in children.ConfigureAwait(false))
+            yield return new GitHubWorkItem(api, child);
     }
 
-    public async Task<IReadOnlyList<IWorkItem>> GetRelatedWorkItemsAsync(CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IWorkItem> GetRelatedWorkItemsAsync(
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        // Both lists are usually a single page, so requesting them at the same time beats streaming them one after the other.
         var related = await Task.WhenAll(
             api.GetAllPagesAsync<IssueDto>($"{ApiPath}/dependencies/blocked_by?per_page=100", cancellationToken),
             api.GetAllPagesAsync<IssueDto>($"{ApiPath}/dependencies/blocking?per_page=100", cancellationToken)).ConfigureAwait(false);
-        return [.. related.SelectMany(issues => issues).Select(other => new GitHubWorkItem(api, other))];
+        foreach (var other in related.SelectMany(issues => issues))
+            yield return new GitHubWorkItem(api, other);
     }
 
-    public async Task<IReadOnlyList<IPullRequest>> GetPullRequestsAsync(CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IPullRequest> GetPullRequestsAsync(
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var links = await GitHubLinks.GetClosingPullRequestsAsync(api, WorkspacePath, issue.Number, cancellationToken).ConfigureAwait(false);
         var pulls = await Task.WhenAll(links.Select(link => api.FindAsync<PullRequestDto>(
             $"repos/{link.Repository.NameWithOwner}/pulls/{link.Number}", cancellationToken))).ConfigureAwait(false);
-        return
-        [
-            .. pulls
-                .OfType<PullRequestDto>()
-                .OrderByDescending(pull => pull.CreatedAt)
-                // Only the source of a pull request can be without a repository.
-                .Select(pull => new GitHubPullRequest(api, pull.Base.Repo!, pull)),
-        ];
+        foreach (var pull in pulls.OfType<PullRequestDto>().OrderByDescending(pull => pull.CreatedAt))
+        {
+            // Only the source of a pull request can be without a repository.
+            yield return new GitHubPullRequest(api, pull.Base.Repo!, pull);
+        }
     }
 
-    public async Task<IReadOnlyList<IDiscussion>> GetDiscussionsAsync(CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IDiscussion> GetDiscussionsAsync(
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var comments = await api.GetAllPagesAsync<CommentDto>(
-            $"{ApiPath}/comments?per_page=100", cancellationToken).ConfigureAwait(false);
-        return [.. comments.Select(GitHubMapping.Discussion)];
+        var comments = api.GetPagedAsync<CommentDto>($"{ApiPath}/comments?per_page=100", cancellationToken);
+        await foreach (var comment in comments.ConfigureAwait(false))
+            yield return GitHubMapping.Discussion(comment);
     }
 }

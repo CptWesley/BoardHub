@@ -25,6 +25,6 @@ public interface IWorkspaceItem
     /// <summary>The address of the item in the vendor's web interface.</summary>
     public Uri Url { get; }
 
-    /// <summary>Gets the comment threads on this item, oldest first.</summary>
-    public Task<IReadOnlyList<IDiscussion>> GetDiscussionsAsync(CancellationToken cancellationToken = default);
+    /// <summary>Streams the comment threads on this item, oldest first.</summary>
+    public IAsyncEnumerable<IDiscussion> GetDiscussionsAsync(CancellationToken cancellationToken = default);
 }

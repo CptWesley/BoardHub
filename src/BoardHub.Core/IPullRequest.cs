@@ -15,8 +15,8 @@ public interface IPullRequest : IWorkspaceItem
     public string TargetBranch { get; }
 
     /// <summary>
-    /// Gets the work items linked to this pull request, leaving out the ones that can't be read. GitHub does not allow this
-    /// anonymously, and only links the issues that merging the pull request closes, not every issue it mentions.
+    /// Streams the work items linked to this pull request, leaving out the ones that can't be read. GitHub does not allow
+    /// this anonymously, and only links the issues that merging the pull request closes, not every issue it mentions.
     /// </summary>
-    public Task<IReadOnlyList<IWorkItem>> GetWorkItemsAsync(CancellationToken cancellationToken = default);
+    public IAsyncEnumerable<IWorkItem> GetWorkItemsAsync(CancellationToken cancellationToken = default);
 }

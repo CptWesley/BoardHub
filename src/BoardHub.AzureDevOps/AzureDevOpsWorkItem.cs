@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
 
@@ -51,17 +52,20 @@ internal sealed class AzureDevOpsWorkItem(
 
     public async Task<IWorkItem?> GetParentAsync(CancellationToken cancellationToken = default)
     {
-        var parents = await organization.GetWorkItemsAsync(LinkedIds(link => link.Rel == ParentRelation), cancellationToken).ConfigureAwait(false);
-        return parents.FirstOrDefault();
+        var parents = organization.GetWorkItemsAsync(LinkedIds(link => link.Rel == ParentRelation), cancellationToken);
+        await foreach (var parent in parents.ConfigureAwait(false))
+            return parent;
+        return null;
     }
 
-    public async Task<IReadOnlyList<IWorkItem>> GetChildrenAsync(CancellationToken cancellationToken = default) =>
-        await organization.GetWorkItemsAsync(LinkedIds(link => link.Rel == ChildRelation), cancellationToken).ConfigureAwait(false);
+    public IAsyncEnumerable<IWorkItem> GetChildrenAsync(CancellationToken cancellationToken = default) =>
+        organization.GetWorkItemsAsync(LinkedIds(link => link.Rel == ChildRelation), cancellationToken);
 
-    public async Task<IReadOnlyList<IWorkItem>> GetRelatedWorkItemsAsync(CancellationToken cancellationToken = default) =>
-        await organization.GetWorkItemsAsync(LinkedIds(IsRelatedWorkItem), cancellationToken).ConfigureAwait(false);
+    public IAsyncEnumerable<IWorkItem> GetRelatedWorkItemsAsync(CancellationToken cancellationToken = default) =>
+        organization.GetWorkItemsAsync(LinkedIds(IsRelatedWorkItem), cancellationToken);
 
-    public async Task<IReadOnlyList<IPullRequest>> GetPullRequestsAsync(CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IPullRequest> GetPullRequestsAsync(
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var ids = LinkedIds(link =>
             link.Rel == ArtifactRelation && link.Url.StartsWith(PullRequestUrlPrefix, StringComparison.OrdinalIgnoreCase));
@@ -69,18 +73,13 @@ internal sealed class AzureDevOpsWorkItem(
         // Pull requests can live in another project than the work item, but their ids are unique within the organization.
         var pulls = await Task.WhenAll(ids.Select(id => organization.Api.FindAsync<PullRequestDto>(
             $"{organization.UrlPath()}/_apis/git/pullrequests/{id}?api-version=7.1", cancellationToken))).ConfigureAwait(false);
-        return
-        [
-            .. pulls
-                .OfType<PullRequestDto>()
-                .OrderByDescending(pull => pull.PullRequestId)
-                .Select(pull => new AzureDevOpsPullRequest(organization, pull.Repository.Project, pull)),
-        ];
+        foreach (var pull in pulls.OfType<PullRequestDto>().OrderByDescending(pull => pull.PullRequestId))
+            yield return new AzureDevOpsPullRequest(organization, pull.Repository.Project, pull);
     }
 
-    public async Task<IReadOnlyList<IDiscussion>> GetDiscussionsAsync(CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IDiscussion> GetDiscussionsAsync(
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var discussions = new List<IDiscussion>();
         string? continuationToken = null;
         do
         {
@@ -89,13 +88,11 @@ internal sealed class AzureDevOpsWorkItem(
                 $"{organization.UrlPath(fields.Project)}/_apis/wit/workItems/{Id}/comments?$top=200&order=asc{continuation}&api-version=7.1-preview.4",
                 cancellationToken).ConfigureAwait(false);
 
-            discussions.AddRange(page.Comments.Select(comment => new Discussion(
-                [new Comment(comment.CreatedDate, comment.CreatedBy?.DisplayName ?? "", comment.Text ?? "")])));
+            foreach (var comment in page.Comments)
+                yield return new Discussion([new Comment(comment.CreatedDate, comment.CreatedBy?.DisplayName ?? "", comment.Text ?? "")]);
             continuationToken = page.ContinuationToken;
         }
         while (!string.IsNullOrEmpty(continuationToken));
-
-        return discussions;
     }
 
     // Projects can define their own link types, so recognize the relations that are something else instead.

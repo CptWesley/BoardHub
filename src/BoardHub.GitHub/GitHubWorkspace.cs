@@ -69,27 +69,29 @@ internal sealed class GitHubWorkspace(WebApiClient api, RepositoryDto repository
         return pull is null ? null : new GitHubPullRequest(api, repository, pull);
     }
 
-    public async Task<IReadOnlyList<IPullRequest>> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default)
-    {
+    // Not an iterator itself, so that an invalid hash is reported right away instead of when enumerating.
+    public IAsyncEnumerable<IPullRequest> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default) =>
         // From the shortest abbreviation Git allows to a full SHA-256 hash; SHA-1 hashes have 40 characters.
-        var hash = Parsing.CommitHash(commitHash, 4, 64);
+        FindPullRequestsByCommitAsync(Parsing.CommitHash(commitHash, 4, 64), cancellationToken);
+
+    private async IAsyncEnumerable<IPullRequest> FindPullRequestsByCommitAsync(
+        string hash,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        List<PullRequestDto> pulls;
         try
         {
-            var pulls = await api.GetAllPagesAsync<PullRequestDto>(
+            pulls = await api.GetAllPagesAsync<PullRequestDto>(
                 $"repos/{Path}/commits/{hash}/pulls?per_page=100", cancellationToken).ConfigureAwait(false);
-
-            // For a commit in a fork, GitHub returns the pull requests of the upstream repository.
-            return
-            [
-                .. pulls
-                    .OrderByDescending(pull => pull.CreatedAt)
-                    .Select(pull => new GitHubPullRequest(api, pull.Base.Repo ?? repository, pull)),
-            ];
         }
         catch (PlatformException exception) when ((int?)exception.StatusCode == 422)
         {
             // Unlike for other resources, this is how GitHub reports that the commit does not exist.
-            return [];
+            yield break;
         }
+
+        // For a commit in a fork, GitHub returns the pull requests of the upstream repository.
+        foreach (var pull in pulls.OrderByDescending(pull => pull.CreatedAt))
+            yield return new GitHubPullRequest(api, pull.Base.Repo ?? repository, pull);
     }
 }

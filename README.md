@@ -15,18 +15,23 @@ var workspace = await platform.GetWorkspaceAsync("owner/repository");
 await foreach (var item in workspace!.GetWorkItemsAsync(WorkItemState.Open))
 {
     var parent = await item.GetParentAsync();
-    var children = await item.GetChildrenAsync();
-    var related = await item.GetRelatedWorkItemsAsync();
-    var pullRequests = await item.GetPullRequestsAsync();
-    var discussions = await item.GetDiscussionsAsync();
+    var children = await item.GetChildrenAsync().ToListAsync();
+    var related = await item.GetRelatedWorkItemsAsync().ToListAsync();
+    var pullRequests = await item.GetPullRequestsAsync().ToListAsync();
+    var discussions = await item.GetDiscussionsAsync().ToListAsync();
 }
 
 // From a commit to its pull requests, and from those to the issues, tickets or tasks behind them
-foreach (var pullRequest in await workspace.GetPullRequestsByCommitAsync("<full commit hash>"))
+await foreach (var pullRequest in workspace.GetPullRequestsByCommitAsync("<full commit hash>"))
 {
-    var workItems = await pullRequest.GetWorkItemsAsync();
+    await foreach (var workItem in pullRequest.GetWorkItemsAsync())
+        Console.WriteLine($"{pullRequest.Title}: {workItem.Title}");
 }
 ```
+
+Everything that returns several items is an `IAsyncEnumerable<T>`. Requests are only sent while enumerating, and again for every
+enumeration, so use `ToListAsync` to go over the results more than once. That method is part of .NET 10 and later; for older
+versions, it is in the `System.Linq.AsyncEnumerable` package.
 
 Without an authentication argument, as in `new GitHubPlatform()`, access is anonymous: only public repositories and
 projects can be read, and GitHub applies a much lower rate limit. GitHub also refuses to tell which issues and pull

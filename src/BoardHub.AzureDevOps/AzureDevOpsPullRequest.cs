@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
 
@@ -42,17 +43,20 @@ internal sealed class AzureDevOpsPullRequest(AzureDevOpsOrganization organizatio
 
     public string TargetBranch => BranchName(pull.TargetRefName);
 
-    public async Task<IReadOnlyList<IWorkItem>> GetWorkItemsAsync(CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var references = await organization.Api.GetAsync<ListDto<ResourceReferenceDto>>(
             $"{organization.UrlPath(project.Name)}/_apis/git/repositories/{pull.Repository.Id}/pullRequests/{Id}/workitems?api-version=7.1",
             cancellationToken).ConfigureAwait(false);
-        return await organization.GetWorkItemsAsync(
+        var items = organization.GetWorkItemsAsync(
             [.. references.Value.Select(reference => int.Parse(reference.Id, CultureInfo.InvariantCulture))],
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
+        await foreach (var item in items.ConfigureAwait(false))
+            yield return item;
     }
 
-    public async Task<IReadOnlyList<IDiscussion>> GetDiscussionsAsync(CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IDiscussion> GetDiscussionsAsync(
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var threads = await organization.Api.GetAsync<ListDto<ThreadDto>>(
             $"{organization.UrlPath(project.Name)}/_apis/git/repositories/{pull.Repository.Id}/pullRequests/{Id}/threads?api-version=7.1",
@@ -78,7 +82,8 @@ internal sealed class AzureDevOpsPullRequest(AzureDevOpsOrganization organizatio
                 (context?.RightFileStart ?? context?.LeftFileStart)?.Line));
         }
 
-        return [.. discussions.OrderBy(discussion => discussion.Comments[0].Timestamp)];
+        foreach (var discussion in discussions.OrderBy(discussion => discussion.Comments[0].Timestamp))
+            yield return discussion;
     }
 
     private static bool? IsResolved(string? status) => status switch

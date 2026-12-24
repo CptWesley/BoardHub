@@ -30,14 +30,16 @@ public interface IWorkspace
     public Task<IPullRequest?> GetPullRequestAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets the pull requests that contain a commit or whose merge created it, newest first. Empty when there are none or
+    /// Streams the pull requests that contain a commit or whose merge created it, newest first. Empty when there are none or
     /// the commit does not exist.
     /// </summary>
     /// <param name="commitHash">
     /// The hash of the commit. A full hash works everywhere. GitHub also accepts an abbreviated one, but treats it as not
     /// existing when it matches several commits.
     /// </param>
-    /// <param name="cancellationToken">Cancels the request.</param>
-    /// <exception cref="ArgumentException">The hash does not have the format the vendor expects.</exception>
-    public Task<IReadOnlyList<IPullRequest>> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default);
+    /// <param name="cancellationToken">Cancels the enumeration.</param>
+    /// <exception cref="ArgumentException">
+    /// The hash does not have the format the vendor expects. Thrown by the call itself, not while enumerating.
+    /// </exception>
+    public IAsyncEnumerable<IPullRequest> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default);
 }

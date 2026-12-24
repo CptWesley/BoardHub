@@ -63,11 +63,28 @@ public class GitHubTests
             .On("GET /repos/o/other/issues/7/parent", Issue(1));
 
         var root = (await workspace.GetWorkItemAsync("1", Token))!;
-        var child = Assert.Single(await root.GetChildrenAsync(Token));
+        var child = Assert.Single(await root.GetChildrenAsync(Token).ToListAsync(Token));
 
         Assert.Null(await root.GetParentAsync(Token));
         Assert.Equal("o/other", child.WorkspacePath);
         Assert.Equal("1", (await child.GetParentAsync(Token))!.Id);
+    }
+
+    [Fact]
+    public async Task Children_AreRequestedWhileEnumerating()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On("GET /repos/o/r/issues/1", Issue(1))
+            .On("GET /repos/o/r/issues/1/sub_issues?per_page=100", $"[{Issue(2)}]",
+                link: "<https://api.github.com/repositories/1/issues/1/sub_issues?page=2>; rel=\"next\"");
+
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+        var children = item.GetChildrenAsync(Token);
+        Assert.Equal(2, _server.Requests.Count);
+
+        Assert.Equal("2", (await children.FirstAsync(Token)).Id);
+        Assert.Equal(3, _server.Requests.Count);
     }
 
     [Fact]
@@ -80,7 +97,7 @@ public class GitHubTests
             .On("GET /repos/o/r/issues/1/dependencies/blocking?per_page=100", $"[{Issue(7, repository: "o/other")}]");
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var related = await item.GetRelatedWorkItemsAsync(Token);
+        var related = await item.GetRelatedWorkItemsAsync(Token).ToListAsync(Token);
 
         Assert.Equal(["o/r 3", "o/other 7"], related.Select(other => $"{other.WorkspacePath} {other.Id}"));
     }
@@ -103,7 +120,7 @@ public class GitHubTests
             .On("GET /repos/o/other/pulls/2", Pull(2, Base("o/other") + ",\"created_at\":\"2026-02-01T00:00:00Z\""));
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var pulls = await item.GetPullRequestsAsync(Token);
+        var pulls = await item.GetPullRequestsAsync(Token).ToListAsync(Token);
 
         Assert.Equal(["o/other 2", "o/r 5"], pulls.Select(pull => $"{pull.WorkspacePath} {pull.Id}"));
         var body = _server.Requests.Single(request => request.Request == "POST /graphql").Body!;
@@ -139,7 +156,7 @@ public class GitHubTests
                 """);
 
         var pull = (await workspace.GetPullRequestAsync("1", Token))!;
-        var discussions = await pull.GetDiscussionsAsync(Token);
+        var discussions = await pull.GetDiscussionsAsync(Token).ToListAsync(Token);
 
         Assert.Equal(
             ["question|answer", "summary", "plain"],
@@ -157,7 +174,7 @@ public class GitHubTests
         var workspace = await GetWorkspaceAsync();
         _server.On($"GET /repos/o/r/commits/{Hash}/pulls?per_page=100", $"[{Pull(1)},{Pull(2, upstream)}]");
 
-        var pulls = await workspace.GetPullRequestsByCommitAsync(Hash.ToUpperInvariant(), Token);
+        var pulls = await workspace.GetPullRequestsByCommitAsync(Hash.ToUpperInvariant(), Token).ToListAsync(Token);
 
         Assert.Equal(["up/r 2", "o/r 1"], pulls.Select(pull => $"{pull.WorkspacePath} {pull.Id}"));
     }
@@ -169,7 +186,7 @@ public class GitHubTests
         foreach (var hash in new[] { "0123abc", new string('a', 64) })
         {
             _server.On($"GET /repos/o/r/commits/{hash}/pulls?per_page=100", $"[{Pull(1)}]");
-            Assert.Single(await workspace.GetPullRequestsByCommitAsync(hash, Token));
+            Assert.Single(await workspace.GetPullRequestsByCommitAsync(hash, Token).ToListAsync(Token));
         }
     }
 
@@ -180,7 +197,7 @@ public class GitHubTests
         _server.On(
             $"GET /repos/o/r/commits/{Hash}/pulls?per_page=100", """{"message":"No commit found for SHA"}""", HttpStatusCode.UnprocessableEntity);
 
-        Assert.Empty(await workspace.GetPullRequestsByCommitAsync(Hash, Token));
+        Assert.Empty(await workspace.GetPullRequestsByCommitAsync(Hash, Token).ToListAsync(Token));
     }
 
     [Theory]
@@ -191,7 +208,7 @@ public class GitHubTests
     {
         var workspace = await GetWorkspaceAsync();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => workspace.GetPullRequestsByCommitAsync(hash, Token));
+        Assert.Throws<ArgumentException>(() => workspace.GetPullRequestsByCommitAsync(hash, Token));
     }
 
     [Fact]
@@ -209,7 +226,7 @@ public class GitHubTests
             .On("GET /repos/o/other/issues/7", Issue(7, repository: "o/other"));
 
         var pull = (await workspace.GetPullRequestAsync("1", Token))!;
-        var items = await pull.GetWorkItemsAsync(Token);
+        var items = await pull.GetWorkItemsAsync(Token).ToListAsync(Token);
 
         Assert.Equal(["o/r 5", "o/other 7"], items.Select(item => $"{item.WorkspacePath} {item.Id}"));
         var body = _server.Requests.Single(request => request.Request == "POST /graphql").Body!;
@@ -227,7 +244,7 @@ public class GitHubTests
             .On("POST /graphql", """{"data":{"repository":null},"errors":[{"message":"Could not resolve"}]}""");
 
         var pull = (await workspace.GetPullRequestAsync("1", Token))!;
-        var exception = await Assert.ThrowsAsync<PlatformException>(() => pull.GetWorkItemsAsync(Token));
+        var exception = await Assert.ThrowsAsync<PlatformException>(async () => await pull.GetWorkItemsAsync(Token).ToListAsync(Token));
 
         Assert.Contains("Could not resolve", exception.Message);
     }

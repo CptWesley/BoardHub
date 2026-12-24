@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
 
@@ -37,16 +38,18 @@ internal sealed class GitHubPullRequest(WebApiClient api, RepositoryDto reposito
 
     public string TargetBranch => pull.Base.Ref;
 
-    public async Task<IReadOnlyList<IWorkItem>> GetWorkItemsAsync(CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var links = await GitHubLinks.GetClosingIssuesAsync(api, WorkspacePath, pull.Number, cancellationToken).ConfigureAwait(false);
         var issues = await Task.WhenAll(links.Select(link => api.FindAsync<IssueDto>(
             $"repos/{link.Repository.NameWithOwner}/issues/{link.Number}", cancellationToken))).ConfigureAwait(false);
-        return [.. issues.OfType<IssueDto>().Select(issue => new GitHubWorkItem(api, issue))];
+        foreach (var issue in issues.OfType<IssueDto>())
+            yield return new GitHubWorkItem(api, issue);
     }
 
     /// <summary>GitHub spreads the conversation over three resources: plain comments, review summaries and review threads.</summary>
-    public async Task<IReadOnlyList<IDiscussion>> GetDiscussionsAsync(CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IDiscussion> GetDiscussionsAsync(
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var root = $"repos/{WorkspacePath}";
         var comments = api.GetAllPagesAsync<CommentDto>($"{root}/issues/{Id}/comments?per_page=100", cancellationToken);
@@ -74,6 +77,7 @@ internal sealed class GitHubPullRequest(WebApiClient api, RepositoryDto reposito
                 ordered[0].Line ?? ordered[0].OriginalLine));
         }
 
-        return [.. discussions.OrderBy(discussion => discussion.Comments[0].Timestamp)];
+        foreach (var discussion in discussions.OrderBy(discussion => discussion.Comments[0].Timestamp))
+            yield return discussion;
     }
 }

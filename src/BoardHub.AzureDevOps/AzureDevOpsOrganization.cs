@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
 
@@ -34,10 +35,11 @@ internal sealed class AzureDevOpsOrganization(WebApiClient api, string name)
         return _workItemTypes.GetOrAdd(project, types.Value);
     }
 
-    /// <summary>Gets work items from any project in the given order, leaving out the ones that can't be read.</summary>
-    public async Task<List<IWorkItem>> GetWorkItemsAsync(IReadOnlyList<int> ids, CancellationToken cancellationToken)
+    /// <summary>Streams work items from any project in the given order, leaving out the ones that can't be read.</summary>
+    public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync(
+        IReadOnlyList<int> ids,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var items = new List<IWorkItem>(ids.Count);
         for (var offset = 0; offset < ids.Count; offset += WorkItemBatchSize)
         {
             var batch = ids.Skip(offset).Take(WorkItemBatchSize).ToList();
@@ -54,11 +56,9 @@ internal sealed class AzureDevOpsOrganization(WebApiClient api, string name)
             foreach (var id in batch)
             {
                 if (byId.TryGetValue(id, out var item))
-                    items.Add(await CreateWorkItemAsync(item, cancellationToken).ConfigureAwait(false));
+                    yield return await CreateWorkItemAsync(item, cancellationToken).ConfigureAwait(false);
             }
         }
-
-        return items;
     }
 
     public async Task<IWorkItem> CreateWorkItemAsync(WorkItemDto item, CancellationToken cancellationToken)

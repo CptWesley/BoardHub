@@ -56,7 +56,7 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
                 yield break;
 
             var ids = result.WorkItems.Select(item => item.Id).ToList();
-            foreach (var item in await organization.GetWorkItemsAsync(ids, cancellationToken).ConfigureAwait(false))
+            await foreach (var item in organization.GetWorkItemsAsync(ids, cancellationToken).ConfigureAwait(false))
             {
                 // Two types can use the same state name with a different meaning, so check again per item.
                 if (state is null || item.State == state)
@@ -109,11 +109,17 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
         return pull is null ? null : new AzureDevOpsPullRequest(organization, project, pull);
     }
 
-    /// <summary>Azure DevOps can only look up commits per repository, so this asks every repository in the project.</summary>
-    public async Task<IReadOnlyList<IPullRequest>> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default)
-    {
+    // Not an iterator itself, so that an invalid hash is reported right away instead of when enumerating.
+    public IAsyncEnumerable<IPullRequest> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default) =>
         // Azure DevOps rejects anything but full SHA-1 hashes.
-        string[] items = [Parsing.CommitHash(commitHash, 40, 40)];
+        FindPullRequestsByCommitAsync(Parsing.CommitHash(commitHash, 40, 40), cancellationToken);
+
+    /// <summary>Azure DevOps can only look up commits per repository, so this asks every repository in the project.</summary>
+    private async IAsyncEnumerable<IPullRequest> FindPullRequestsByCommitAsync(
+        string hash,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        string[] items = [hash];
         var body = new { queries = new[] { new { type = "commit", items }, new { type = "lastMergeCommit", items } } };
 
         var repositories = await organization.Api.GetAsync<ListDto<RepositoryDto>>(
@@ -133,10 +139,8 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
                 found[pull.PullRequestId] = pull;
         }
 
-        var pullRequests = new List<IPullRequest>(found.Count);
         foreach (var pull in found.Values.OrderByDescending(pull => pull.PullRequestId))
-            pullRequests.Add(await CreatePullRequestAsync(pull, cancellationToken).ConfigureAwait(false));
-        return pullRequests;
+            yield return await CreatePullRequestAsync(pull, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<IPullRequest> CreatePullRequestAsync(PullRequestDto listed, CancellationToken cancellationToken)
