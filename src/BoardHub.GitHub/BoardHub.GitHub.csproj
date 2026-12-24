@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <Import Project="../props/common.props" />
+  <Import Project="../props/package.props" />
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
+    <Description>GitHub implementation of the BoardHub abstractions, for reading issues, pull requests and discussions.</Description>
+    <PackageTags>git;github;issues;pull-requests;boards</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

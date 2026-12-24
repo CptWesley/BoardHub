@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <Import Project="../props/common.props" />
+  <Import Project="../props/package.props" />
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
+    <Description>Vendor-agnostic abstractions for reading work items, pull requests and discussions from git hosting platforms.</Description>
+    <PackageTags>git;issues;work-items;pull-requests;boards;abstractions</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
