@@ -7,6 +7,11 @@
     <ProjectReference Include="../BoardHub.GitHub/BoardHub.GitHub.csproj" />
   </ItemGroup>
 
+  <!-- Only the .NET Standard build of BoardHub.Core contains this, which the tests don't run against. -->
+  <ItemGroup>
+    <Compile Include="../BoardHub.Core/Internal/RotatingHandler.cs" Link="RotatingHandler.cs" />
+  </ItemGroup>
+
   <ItemGroup Label="Part of .NET 10 and later" Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
     <PackageReference Include="System.Linq.Async" />
   </ItemGroup>

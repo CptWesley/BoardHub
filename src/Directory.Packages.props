@@ -10,14 +10,8 @@
     <!-- Lowest version that System.Text.Json accepts. -->
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="8.0.0" />
     <PackageVersion Include="Microsoft.Bcl.TimeProvider" Version="8.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="2.1.0" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="2.1.0" />
     <!-- 8.0 introduced JsonNamingPolicy.SnakeCaseLower; 8.0.5 is the first version without known vulnerabilities. -->
     <PackageVersion Include="System.Text.Json" Version="8.0.5" />
-  </ItemGroup>
-  <!-- .NET 11 includes the abstractions, with ServiceCollection in them. Versions before 6.0 define that type themselves. -->
-  <ItemGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))">
-    <PackageVersion Update="Microsoft.Extensions.DependencyInjection" Version="6.0.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
