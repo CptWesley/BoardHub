@@ -28,7 +28,7 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="xunit.v3.mtp-off" Version="4.0.4" />
   </ItemGroup>
-  <ItemGroup Label="Versions that support .NET 5" Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+  <ItemGroup Label="Versions that support .NET 5" Condition="'$(UseXunitV2)' == 'true'">
     <PackageVersion Update="Microsoft.NET.Test.Sdk" Version="17.13.0" />
     <PackageVersion Update="xunit.runner.visualstudio" Version="2.4.5" />
   </ItemGroup>

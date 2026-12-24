@@ -14,12 +14,11 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
   </ItemGroup>
 
-  <ItemGroup Label="Test core" Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+  <ItemGroup Label="Test core" Condition="'$(UseXunitV2)' != 'true'">
     <PackageReference Include="xunit.v3.mtp-off" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- xunit v3 does not support anything older than .NET 8. -->
-  <ItemGroup Label="Test core" Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+  <ItemGroup Label="Test core" Condition="'$(UseXunitV2)' == 'true'">
     <PackageReference Include="xunit" PrivateAssets="all" />
   </ItemGroup>
 

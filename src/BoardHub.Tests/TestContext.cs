@@ -1,4 +1,4 @@
-#if !NET8_0_OR_GREATER
+#if NET && !NET8_0_OR_GREATER
 namespace BoardHub.Tests;
 
 /// <summary>Stands in for the class of xunit v3, which does not support these frameworks.</summary>

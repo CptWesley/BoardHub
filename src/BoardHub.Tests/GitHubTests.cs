@@ -163,7 +163,7 @@ public class GitHubTests
 
         Assert.Equal(
             ["question|answer", "summary", "plain"],
-            discussions.Select(discussion => string.Join('|', discussion.Comments.Select(comment => comment.Content))));
+            discussions.Select(discussion => string.Join("|", discussion.Comments.Select(comment => comment.Content))));
         Assert.Equal("a.cs", discussions[0].FilePath);
         Assert.Equal(5, discussions[0].Line);
     }
@@ -198,7 +198,7 @@ public class GitHubTests
     {
         var workspace = await GetWorkspaceAsync();
         _server.On(
-            $"GET /repos/o/r/commits/{Hash}/pulls?per_page=100", """{"message":"No commit found for SHA"}""", HttpStatusCode.UnprocessableEntity);
+            $"GET /repos/o/r/commits/{Hash}/pulls?per_page=100", """{"message":"No commit found for SHA"}""", (HttpStatusCode)422);
 
         Assert.Empty(await workspace.GetPullRequestsByCommitAsync(Hash, Token).ToListAsync(Token));
     }

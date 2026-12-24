@@ -1,4 +1,3 @@
-using BoardHub.Core.Internal;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -43,7 +42,8 @@ public class SharedHttpClientFactoryTests
             request.AppendLine(line);
 
         var response = "HTTP/1.1 302 Found\r\nLocation: /next\r\nSet-Cookie: a=b\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(response), Token);
+        using var content = new MemoryStream(Encoding.ASCII.GetBytes(response));
+        await content.CopyToAsync(stream, 1024, Token);
         return request.ToString();
     }
 }

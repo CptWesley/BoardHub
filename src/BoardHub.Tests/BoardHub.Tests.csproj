@@ -7,9 +7,13 @@
     <ProjectReference Include="../BoardHub.GitHub/BoardHub.GitHub.csproj" />
   </ItemGroup>
 
-  <!-- Only the .NET Standard build of BoardHub.Core contains this, which the tests don't run against. -->
-  <ItemGroup>
+  <!-- Only the .NET Standard build of BoardHub.Core contains this, which just the .NET Framework tests run against. -->
+  <ItemGroup Condition="'$(TargetFramework)' != 'net48'">
     <Compile Include="../BoardHub.Core/Internal/RotatingHandler.cs" Link="RotatingHandler.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="System.Net.Http" />
   </ItemGroup>
 
   <ItemGroup Label="Part of .NET 10 and later" Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">

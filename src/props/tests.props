@@ -3,14 +3,22 @@
   <Import Project="common.props" />
 
   <PropertyGroup Label="Target frameworks">
-    <TargetFrameworks>net5.0;net6.0;net7.0;net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <!-- .NET Framework runs the .NET Standard build of the packages. -->
+    <TargetFrameworks>net48;net5.0;net6.0;net7.0;net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
     <!-- Frameworks that are out of support are targeted on purpose. -->
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
   </PropertyGroup>
 
-  <!-- Runtimes that are out of support are often not installed; use the next one in that case. -->
-  <PropertyGroup Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
+    <!-- .NET Framework lacks nullable annotations, so suppressions seem unnecessary there. -->
+    <NoWarn>$(NoWarn);IDE0370</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Label=".NET 5 to 7" Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net5.0')) AND !$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+    <!-- xunit v3 only supports .NET 8 and later, and .NET Framework. -->
+    <UseXunitV2>true</UseXunitV2>
+    <!-- Runtimes that are out of support are often not installed; use the next one in that case. -->
     <RollForward>Major</RollForward>
   </PropertyGroup>
 

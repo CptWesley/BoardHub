@@ -169,7 +169,7 @@ public class DeviceFlowTests
         Assert.Equal(
             "client_id=client&scope=499b84ac-1321-427f-aa17-267ca6975798%2F.default+offline_access",
             _server.Requests[0].Body);
-        Assert.Equal("Bearer a", _server.Requests[^1].Authorization);
+        Assert.Equal("Bearer a", _server.Requests.Last().Authorization);
     }
 
     /// <summary>A clock that only moves when a test says so. Waits are recorded and end right away.</summary>

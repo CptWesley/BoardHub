@@ -40,8 +40,8 @@ internal sealed class StubServer : HttpMessageHandler
         lock (_responses)
         {
             Requests.Add((key, request.Headers.Authorization?.ToString(), body));
-            return _responses.TryGetValue(key, out var queue) && queue.TryDequeue(out var response)
-                ? response
+            return _responses.TryGetValue(key, out var queue) && queue.Count > 0
+                ? queue.Dequeue()
                 : throw new InvalidOperationException($"Unexpected request: {key}");
         }
     }

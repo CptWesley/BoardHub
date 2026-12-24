@@ -31,10 +31,10 @@ public class AzureDevOpsTests
 
     private static string Link(string type, string url) => $$"""{"rel":"{{type}}","url":"{{url}}"}""";
 
-    private static string List(IEnumerable<string> items) => "{\"value\":[" + string.Join(',', items) + "]}";
+    private static string List(IEnumerable<string> items) => "{\"value\":[" + string.Join(",", items) + "]}";
 
     private static string Ids(IEnumerable<int> ids) =>
-        "{\"workItems\":[" + string.Join(',', ids.Select(id => "{\"id\":" + id + "}")) + "]}";
+        "{\"workItems\":[" + string.Join(",", ids.Select(id => "{\"id\":" + id + "}")) + "]}";
 
     private async Task<IWorkspace> GetWorkspaceAsync()
     {
@@ -85,7 +85,7 @@ public class AzureDevOpsTests
         var workspace = await GetWorkspaceAsync();
         string[] relations = [Relation("Forward", 9), Relation("Forward", 8), Relation("Forward", 7), Relation("Reverse", 4)];
         _server
-            .On(Item1, Item(1, relations: string.Join(',', relations)))
+            .On(Item1, Item(1, relations: string.Join(",", relations)))
             .On(Batch, List([Item(8, "Product Backlog Item"), "null", Item(9)]))
             .On(Batch, List([Item(4)]));
 
@@ -118,7 +118,7 @@ public class AzureDevOpsTests
             Link("Hyperlink", "https://example.com/"),
         ];
         _server
-            .On(Item1, Item(1, relations: string.Join(',', relations)))
+            .On(Item1, Item(1, relations: string.Join(",", relations)))
             .On(Batch, List([Item(3), Item(6), Item(8)]));
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
@@ -149,7 +149,7 @@ public class AzureDevOpsTests
             Link("System.LinkTypes.Related", 5),
         ];
         _server
-            .On(Item1, Item(1, relations: string.Join(',', relations)))
+            .On(Item1, Item(1, relations: string.Join(",", relations)))
             .On($"{pulls}/6?api-version=7.1", Pull(6, "My Project"))
             .On($"{pulls}/7?api-version=7.1", """{"message":"TF401180"}""", HttpStatusCode.NotFound)
             .On($"{pulls}/8?api-version=7.1", Pull(8, "Other"))
