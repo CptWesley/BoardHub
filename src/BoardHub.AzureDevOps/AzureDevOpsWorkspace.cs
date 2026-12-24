@@ -8,6 +8,9 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
 {
     private const int PullRequestPageSize = 100;
 
+    /// <summary>How many repositories to search for a commit at the same time.</summary>
+    private const int MaxConcurrentQueries = 10;
+
     /// <summary>Descriptions in lists of pull requests are cut off at this length.</summary>
     private const int ListedDescriptionLength = 400;
 
@@ -93,12 +96,7 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
                 cancellationToken).ConfigureAwait(false);
 
             foreach (var listed in page.Value)
-            {
-                var pull = listed.Description?.Length >= ListedDescriptionLength
-                    ? await FindPullRequestAsync(listed.PullRequestId, cancellationToken).ConfigureAwait(false) ?? listed
-                    : listed;
-                yield return new AzureDevOpsPullRequest(organization, project, pull);
-            }
+                yield return await CreatePullRequestAsync(listed, cancellationToken).ConfigureAwait(false);
 
             if (page.Value.Count < PullRequestPageSize)
                 yield break;
@@ -109,6 +107,43 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
     {
         var pull = await FindPullRequestAsync(Parsing.ItemNumber(id), cancellationToken).ConfigureAwait(false);
         return pull is null ? null : new AzureDevOpsPullRequest(organization, project, pull);
+    }
+
+    /// <summary>Azure DevOps can only look up commits per repository, so this asks every repository in the project.</summary>
+    public async Task<IReadOnlyList<IPullRequest>> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default)
+    {
+        string[] items = [Parsing.CommitHash(commitHash)];
+        var body = new { queries = new[] { new { type = "commit", items }, new { type = "lastMergeCommit", items } } };
+
+        var repositories = await organization.Api.GetAsync<ListDto<RepositoryDto>>(
+            $"{ApiPath}/git/repositories?api-version=7.1", cancellationToken).ConfigureAwait(false);
+
+        // Azure DevOps lists disabled repositories, but responds to requests for them as if they don't exist.
+        var ids = repositories.Value.Where(repository => !repository.IsDisabled).Select(repository => repository.Id).ToList();
+        var found = new Dictionary<int, PullRequestDto>();
+        for (var offset = 0; offset < ids.Count; offset += MaxConcurrentQueries)
+        {
+            var responses = await Task.WhenAll(ids.Skip(offset).Take(MaxConcurrentQueries).Select(id =>
+                organization.Api.PostAsync<PullRequestQueryDto>(
+                    $"{ApiPath}/git/repositories/{id}/pullrequestquery?api-version=7.1", body, cancellationToken))).ConfigureAwait(false);
+
+            // Both queries can find the same pull request.
+            foreach (var pull in responses.SelectMany(response => response.Results).SelectMany(result => result.Values).SelectMany(pulls => pulls))
+                found[pull.PullRequestId] = pull;
+        }
+
+        var pullRequests = new List<IPullRequest>(found.Count);
+        foreach (var pull in found.Values.OrderByDescending(pull => pull.PullRequestId))
+            pullRequests.Add(await CreatePullRequestAsync(pull, cancellationToken).ConfigureAwait(false));
+        return pullRequests;
+    }
+
+    private async Task<IPullRequest> CreatePullRequestAsync(PullRequestDto listed, CancellationToken cancellationToken)
+    {
+        var pull = listed.Description?.Length >= ListedDescriptionLength
+            ? await FindPullRequestAsync(listed.PullRequestId, cancellationToken).ConfigureAwait(false) ?? listed
+            : listed;
+        return new AzureDevOpsPullRequest(organization, project, pull);
     }
 
     private Task<PullRequestDto?> FindPullRequestAsync(int id, CancellationToken cancellationToken) =>

@@ -42,6 +42,16 @@ internal sealed class AzureDevOpsPullRequest(AzureDevOpsOrganization organizatio
 
     public string TargetBranch => BranchName(pull.TargetRefName);
 
+    public async Task<IReadOnlyList<IWorkItem>> GetWorkItemsAsync(CancellationToken cancellationToken = default)
+    {
+        var references = await organization.Api.GetAsync<ListDto<ResourceReferenceDto>>(
+            $"{organization.UrlPath(project.Name)}/_apis/git/repositories/{pull.Repository.Id}/pullRequests/{Id}/workitems?api-version=7.1",
+            cancellationToken).ConfigureAwait(false);
+        return await organization.GetWorkItemsAsync(
+            [.. references.Value.Select(reference => int.Parse(reference.Id, CultureInfo.InvariantCulture))],
+            cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<IDiscussion>> GetDiscussionsAsync(CancellationToken cancellationToken = default)
     {
         var threads = await organization.Api.GetAsync<ListDto<ThreadDto>>(

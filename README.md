@@ -18,10 +18,21 @@ await foreach (var item in workspace!.GetWorkItemsAsync(WorkItemState.Open))
     var children = await item.GetChildrenAsync();
     var discussions = await item.GetDiscussionsAsync();
 }
+
+// From a commit to its pull requests, and from those to the issues, tickets or tasks behind them
+foreach (var pullRequest in await workspace.GetPullRequestsByCommitAsync("<full commit hash>"))
+{
+    var workItems = await pullRequest.GetWorkItemsAsync();
+}
 ```
 
 Without an authentication argument, as in `new GitHubPlatform()`, access is anonymous: only public repositories and
-projects can be read, and GitHub applies a much lower rate limit.
+projects can be read, and GitHub applies a much lower rate limit. GitHub also refuses to tell which issues are linked to a
+pull request without authentication.
+
+On GitHub, the work items of a pull request are the issues that merging it closes: those linked manually or with a keyword
+such as `Fixes #1`. Issues that are only mentioned are not included. On Azure DevOps, finding the pull requests of a commit
+takes a request for every repository in the project.
 
 Platforms are thread-safe and don't need to be disposed. They share one connection pool, whose connections are replaced
 periodically so that DNS changes are picked up.
@@ -33,6 +44,7 @@ periodically so that DNS changes are picked up.
 | Hierarchy      | Sub-issues                                   | Parent and child links          |
 | `Kind`         | Issue type                                   | Work item type                  |
 | `IPullRequest` | Pull request                                 | Pull request                    |
+| Linked items   | Issues closed by the pull request            | Linked work items               |
 | `IDiscussion`  | Comment, review summary or review thread     | Comment or pull request thread  |
 
 ## Interactive sign-in

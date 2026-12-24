@@ -8,6 +8,8 @@ public class GitHubTests
 {
     private const string Repository = """{"full_name":"o/r","name":"r","description":null,"html_url":"https://github.com/o/r"}""";
 
+    private const string Hash = "0123456789abcdef0123456789abcdef01234567";
+
     private readonly StubServer _server = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -104,6 +106,79 @@ public class GitHubTests
             discussions.Select(discussion => string.Join('|', discussion.Comments.Select(comment => comment.Content))));
         Assert.Equal("a.cs", discussions[0].FilePath);
         Assert.Equal(5, discussions[0].Line);
+    }
+
+    [Fact]
+    public async Task PullRequestsByCommit_CanLiveInTheUpstreamRepository()
+    {
+        const string upstream = """
+            ,"base":{"ref":"main","repo":{"full_name":"up/r","name":"r","html_url":"https://github.com/up/r"}},"created_at":"2026-02-01T00:00:00Z"
+            """;
+        var workspace = await GetWorkspaceAsync();
+        _server.On($"GET /repos/o/r/commits/{Hash}/pulls?per_page=100", $"[{Pull(1)},{Pull(2, upstream)}]");
+
+        var pulls = await workspace.GetPullRequestsByCommitAsync(Hash.ToUpperInvariant(), Token);
+
+        Assert.Equal(["up/r 2", "o/r 1"], pulls.Select(pull => $"{pull.WorkspacePath} {pull.Id}"));
+    }
+
+    [Fact]
+    public async Task PullRequestsByCommit_AreEmptyForUnknownCommit()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On(
+            $"GET /repos/o/r/commits/{Hash}/pulls?per_page=100", """{"message":"No commit found for SHA"}""", HttpStatusCode.UnprocessableEntity);
+
+        Assert.Empty(await workspace.GetPullRequestsByCommitAsync(Hash, Token));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0123abc")]
+    [InlineData("z123456789abcdef0123456789abcdef01234567")]
+    public async Task InvalidCommitHash_IsRejected(string hash)
+    {
+        var workspace = await GetWorkspaceAsync();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => workspace.GetPullRequestsByCommitAsync(hash, Token));
+    }
+
+    [Fact]
+    public async Task PullRequestWorkItems_AreTheReadableLinkedIssues()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On("GET /repos/o/r/pulls/1", Pull(1))
+            .On("POST /graphql", """
+                {"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[
+                   {"number":5,"repository":{"nameWithOwner":"o/r"}},null,{"number":7,"repository":{"nameWithOwner":"o/other"}}]}}}},
+                 "errors":[{"message":"Resource protected by organization SAML enforcement."}]}
+                """)
+            .On("GET /repos/o/r/issues/5", Issue(5))
+            .On("GET /repos/o/other/issues/7", Issue(7, repository: "o/other"));
+
+        var pull = (await workspace.GetPullRequestAsync("1", Token))!;
+        var items = await pull.GetWorkItemsAsync(Token);
+
+        Assert.Equal(["o/r 5", "o/other 7"], items.Select(item => $"{item.WorkspacePath} {item.Id}"));
+        var body = _server.Requests.Single(request => request.Request == "POST /graphql").Body!;
+        Assert.Contains("""
+            "variables":{"owner":"o","name":"r","number":1}
+            """, body);
+    }
+
+    [Fact]
+    public async Task PullRequestWorkItems_ReportGraphQLErrors()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On("GET /repos/o/r/pulls/1", Pull(1))
+            .On("POST /graphql", """{"data":{"repository":null},"errors":[{"message":"Could not resolve"}]}""");
+
+        var pull = (await workspace.GetPullRequestAsync("1", Token))!;
+        var exception = await Assert.ThrowsAsync<PlatformException>(() => pull.GetWorkItemsAsync(Token));
+
+        Assert.Contains("Could not resolve", exception.Message);
     }
 
     [Fact]

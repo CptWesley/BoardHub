@@ -37,6 +37,33 @@ internal sealed class GitHubPullRequest(WebApiClient api, RepositoryDto reposito
 
     public string TargetBranch => pull.Base.Ref;
 
+    /// <summary>The REST API does not expose which issues are linked, so ask GraphQL for those and REST for their contents.</summary>
+    public async Task<IReadOnlyList<IWorkItem>> GetWorkItemsAsync(CancellationToken cancellationToken = default)
+    {
+        // 100 is the most GitHub returns per page; no realistic pull request closes more issues than that.
+        const string query = """
+            query($owner: String!, $name: String!, $number: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $number) {
+                  closingIssuesReferences(first: 100) { nodes { number repository { nameWithOwner } } }
+                }
+              }
+            }
+            """;
+        var (owner, name) = Parsing.WorkspacePath(WorkspacePath, "owner/repository");
+        var response = await api.PostAsync<LinkedIssuesResponseDto>(
+            "graphql", new { query, variables = new { owner, name, number = pull.Number } }, cancellationToken).ConfigureAwait(false);
+
+        // GraphQL reports failures in a successful response. Issues that can't be read are null, next to an error for each.
+        var links = response.Data?.Repository?.PullRequest?.ClosingIssuesReferences?.Nodes
+            ?? throw new PlatformException(
+                $"GitHub did not return the linked issues: {response.Errors?.FirstOrDefault()?.Message ?? "no details"}");
+
+        var issues = await Task.WhenAll(links.OfType<LinkedIssueDto>().Select(link => api.FindAsync<IssueDto>(
+            $"repos/{link.Repository.NameWithOwner}/issues/{link.Number}", cancellationToken))).ConfigureAwait(false);
+        return [.. issues.OfType<IssueDto>().Select(issue => new GitHubWorkItem(api, issue))];
+    }
+
     /// <summary>GitHub spreads the conversation over three resources: plain comments, review summaries and review threads.</summary>
     public async Task<IReadOnlyList<IDiscussion>> GetDiscussionsAsync(CancellationToken cancellationToken = default)
     {

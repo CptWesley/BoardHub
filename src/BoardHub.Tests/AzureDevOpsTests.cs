@@ -146,6 +146,36 @@ public class AzureDevOpsTests
     }
 
     [Fact]
+    public async Task PullRequestsByCommit_SearchEveryEnabledRepositoryAndLeadToWorkItems()
+    {
+        static string Pull(int id, string repository) => $$"""
+            {"pullRequestId":{{id}},"title":"p","status":"completed","creationDate":"2026-01-01T00:00:00Z",
+             "sourceRefName":"refs/heads/x","targetRefName":"refs/heads/main","repository":{"id":"{{repository}}","name":"{{repository}}"}
+            }
+            """;
+        const string hash = "0123456789abcdef0123456789abcdef01234567";
+        const string repositories = "/org/My%20Project/_apis/git/repositories";
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On($"GET {repositories}?api-version=7.1", """{"value":[{"id":"a"},{"id":"b"},{"id":"off","isDisabled":true}]}""")
+            .On($"POST {repositories}/a/pullrequestquery?api-version=7.1", """{"results":[{},{}]}""", HttpStatusCode.Created)
+            .On($"POST {repositories}/b/pullrequestquery?api-version=7.1",
+                $$"""{"results":[{"{{hash}}":[{{Pull(6, "b")}},{{Pull(8, "b")}}]},{"{{hash}}":[{{Pull(6, "b")}}]}]}""", HttpStatusCode.Created)
+            .On($"GET {repositories}/b/pullRequests/8/workitems?api-version=7.1", """{"value":[{"id":"3"},{"id":"2"}]}""")
+            .On(Batch, List([Item(2), Item(3)]))
+            .On($"GET {repositories}/b/pullRequests/6/workitems?api-version=7.1", """{"value":[]}""");
+
+        var pulls = await workspace.GetPullRequestsByCommitAsync(hash, Token);
+
+        Assert.Equal(["8", "6"], pulls.Select(pull => pull.Id));
+        Assert.Equal(["3", "2"], (await pulls[0].GetWorkItemsAsync(Token)).Select(item => item.Id));
+        Assert.Empty(await pulls[1].GetWorkItemsAsync(Token));
+        Assert.Equal(
+            $$"""{"queries":[{"type":"commit","items":["{{hash}}"]},{"type":"lastMergeCommit","items":["{{hash}}"]}]}""",
+            _server.Requests.First(request => request.Request.Contains("pullrequestquery")).Body);
+    }
+
+    [Fact]
     public async Task WithoutAuthentication_RequestsAreAnonymous()
     {
         _server.On("GET /org/_apis/projects/p?api-version=7.1", """{"name":"p"}""");

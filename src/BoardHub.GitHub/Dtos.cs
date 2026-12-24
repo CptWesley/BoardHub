@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BoardHub.GitHub;
 
 internal sealed class RepositoryDto
@@ -21,6 +23,9 @@ internal sealed class NamedDto
 internal sealed class BranchDto
 {
     public string Ref { get; set; } = "";
+
+    /// <summary>Null when the repository was deleted, which can only happen to the source of a pull request.</summary>
+    public RepositoryDto? Repo { get; set; }
 }
 
 internal sealed class IssueDto
@@ -58,6 +63,52 @@ internal sealed class PullRequestDto
     public DateTime CreatedAt { get; set; }
     public DateTime? ClosedAt { get; set; }
     public DateTime? MergedAt { get; set; }
+}
+
+/// <summary>The response to the GraphQL query for linked issues. Unlike the REST API, GraphQL uses camel case.</summary>
+internal sealed class LinkedIssuesResponseDto
+{
+    public LinkedIssuesDataDto? Data { get; set; }
+    public List<GraphQLErrorDto>? Errors { get; set; }
+}
+
+internal sealed class GraphQLErrorDto
+{
+    public string Message { get; set; } = "";
+}
+
+internal sealed class LinkedIssuesDataDto
+{
+    public LinkedIssuesRepositoryDto? Repository { get; set; }
+}
+
+internal sealed class LinkedIssuesRepositoryDto
+{
+    [JsonPropertyName("pullRequest")]
+    public LinkedIssuesPullRequestDto? PullRequest { get; set; }
+}
+
+internal sealed class LinkedIssuesPullRequestDto
+{
+    [JsonPropertyName("closingIssuesReferences")]
+    public LinkedIssuesConnectionDto? ClosingIssuesReferences { get; set; }
+}
+
+internal sealed class LinkedIssuesConnectionDto
+{
+    public List<LinkedIssueDto?>? Nodes { get; set; }
+}
+
+internal sealed class LinkedIssueDto
+{
+    public int Number { get; set; }
+    public LinkedIssueRepositoryDto Repository { get; set; } = new();
+}
+
+internal sealed class LinkedIssueRepositoryDto
+{
+    [JsonPropertyName("nameWithOwner")]
+    public string NameWithOwner { get; set; } = "";
 }
 
 internal sealed class CommentDto

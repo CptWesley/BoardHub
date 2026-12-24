@@ -74,6 +74,7 @@ internal sealed class RepositoryDto
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
+    public bool IsDisabled { get; set; }
 }
 
 internal sealed class LabelDto
@@ -97,6 +98,17 @@ internal sealed class PullRequestDto
 
     /// <summary>Null when the pull request has no labels.</summary>
     public List<LabelDto>? Labels { get; set; }
+}
+
+internal sealed class PullRequestQueryDto
+{
+    /// <summary>Per query, the pull requests by commit hash. Commits without pull requests are left out.</summary>
+    public List<Dictionary<string, List<PullRequestDto>>> Results { get; set; } = [];
+}
+
+internal sealed class ResourceReferenceDto
+{
+    public string Id { get; set; } = "";
 }
 
 internal sealed class ThreadDto

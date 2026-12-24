@@ -28,4 +28,13 @@ public interface IWorkspace
 
     /// <summary>Gets a pull request, or null when it does not exist.</summary>
     public Task<IPullRequest?> GetPullRequestAsync(string id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets the pull requests that contain a commit or whose merge created it, newest first. Empty when there are none or
+    /// the commit does not exist.
+    /// </summary>
+    /// <param name="commitHash">The full hash of the commit: 40 hexadecimal characters.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <exception cref="ArgumentException">The hash is abbreviated or malformed.</exception>
+    public Task<IReadOnlyList<IPullRequest>> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default);
 }

@@ -68,4 +68,27 @@ internal sealed class GitHubWorkspace(WebApiClient api, RepositoryDto repository
             $"repos/{Path}/pulls/{Parsing.ItemNumber(id)}", cancellationToken).ConfigureAwait(false);
         return pull is null ? null : new GitHubPullRequest(api, repository, pull);
     }
+
+    public async Task<IReadOnlyList<IPullRequest>> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default)
+    {
+        var hash = Parsing.CommitHash(commitHash);
+        try
+        {
+            var pulls = await api.GetAllPagesAsync<PullRequestDto>(
+                $"repos/{Path}/commits/{hash}/pulls?per_page=100", cancellationToken).ConfigureAwait(false);
+
+            // For a commit in a fork, GitHub returns the pull requests of the upstream repository.
+            return
+            [
+                .. pulls
+                    .OrderByDescending(pull => pull.CreatedAt)
+                    .Select(pull => new GitHubPullRequest(api, pull.Base.Repo ?? repository, pull)),
+            ];
+        }
+        catch (PlatformException exception) when ((int?)exception.StatusCode == 422)
+        {
+            // Unlike for other resources, this is how GitHub reports that the commit does not exist.
+            return [];
+        }
+    }
 }
