@@ -7,4 +7,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\BoardHub.AzureDevOps\BoardHub.AzureDevOps.csproj" />
+    <ProjectReference Include="..\BoardHub.GitHub\BoardHub.GitHub.csproj" />
+  </ItemGroup>
+
 </Project>
