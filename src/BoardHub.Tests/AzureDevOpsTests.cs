@@ -145,8 +145,17 @@ public class AzureDevOpsTests
         Assert.Equal(3, discussion.Line);
     }
 
+    [Fact]
+    public async Task WithoutAuthentication_RequestsAreAnonymous()
+    {
+        _server.On("GET /org/_apis/projects/p?api-version=7.1", """{"name":"p"}""");
+
+        Assert.NotNull(await new AzureDevOpsPlatform(null, _server.CreateClient).GetWorkspaceAsync("org/p", Token));
+        Assert.Null(Assert.Single(_server.Requests).Authorization);
+    }
+
     [Theory]
-    [InlineData(HttpStatusCode.Found, "https://login.example/")]
+    [InlineData(HttpStatusCode.Found,"https://login.example/")]
     [InlineData(HttpStatusCode.NonAuthoritativeInformation, null)]
     public async Task SignInPage_IsReportedAsFailure(HttpStatusCode status, string? location)
     {

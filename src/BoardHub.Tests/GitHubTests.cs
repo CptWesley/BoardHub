@@ -107,6 +107,15 @@ public class GitHubTests
     }
 
     [Fact]
+    public async Task WithoutAuthentication_RequestsAreAnonymous()
+    {
+        _server.On("GET /repos/o/r", Repository);
+
+        Assert.NotNull(await new GitHubPlatform(null, _server.CreateClient).GetWorkspaceAsync("o/r", Token));
+        Assert.Null(Assert.Single(_server.Requests).Authorization);
+    }
+
+    [Fact]
     public async Task RenamedRepository_IsFollowedWithCredentials()
     {
         _server

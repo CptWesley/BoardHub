@@ -11,23 +11,23 @@ public sealed class GitHubPlatform : IPlatform
 
     private readonly WebApiClient _api;
 
-    public GitHubPlatform(IGitHubAuthentication authentication)
+    /// <param name="authentication">
+    /// Authenticates the requests; null for anonymous access, which only reaches public repositories and has a low rate limit.
+    /// </param>
+    public GitHubPlatform(IGitHubAuthentication? authentication = null)
         : this(authentication, SharedHttpClientFactory.CreateClient)
     {
     }
 
-    internal GitHubPlatform(IGitHubAuthentication authentication, Func<HttpClient> createClient)
+    internal GitHubPlatform(IGitHubAuthentication? authentication, Func<HttpClient> createClient)
     {
-        if (authentication is null)
-            throw new ArgumentNullException(nameof(authentication));
-
         _api = new WebApiClient(new Uri("https://api.github.com/"), JsonOptions, PrepareRequestAsync, createClient);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             request.Headers.UserAgent.ParseAdd("BoardHub");
             request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
-            return authentication.AuthenticateAsync(request, cancellationToken);
+            return authentication?.AuthenticateAsync(request, cancellationToken) ?? Task.CompletedTask;
         }
     }
 

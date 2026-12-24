@@ -11,17 +11,18 @@ public sealed class AzureDevOpsPlatform : IPlatform
 
     private readonly WebApiClient _api;
 
-    public AzureDevOpsPlatform(IAzureDevOpsAuthentication authentication)
+    /// <param name="authentication">Authenticates the requests; null for anonymous access, which only reaches public projects.</param>
+    public AzureDevOpsPlatform(IAzureDevOpsAuthentication? authentication = null)
         : this(authentication, SharedHttpClientFactory.CreateClient)
     {
     }
 
-    internal AzureDevOpsPlatform(IAzureDevOpsAuthentication authentication, Func<HttpClient> createClient)
+    internal AzureDevOpsPlatform(IAzureDevOpsAuthentication? authentication, Func<HttpClient> createClient)
     {
-        if (authentication is null)
-            throw new ArgumentNullException(nameof(authentication));
+        _api = new WebApiClient(new Uri("https://dev.azure.com/"), JsonOptions, PrepareRequestAsync, createClient);
 
-        _api = new WebApiClient(new Uri("https://dev.azure.com/"), JsonOptions, authentication.AuthenticateAsync, createClient);
+        Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            authentication?.AuthenticateAsync(request, cancellationToken) ?? Task.CompletedTask;
     }
 
     public string Name => "Azure DevOps";

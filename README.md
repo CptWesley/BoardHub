@@ -20,6 +20,9 @@ await foreach (var item in workspace!.GetWorkItemsAsync(WorkItemState.Open))
 }
 ```
 
+Without an authentication argument, as in `new GitHubPlatform()`, access is anonymous: only public repositories and
+projects can be read, and GitHub applies a much lower rate limit.
+
 Platforms are thread-safe and don't need to be disposed. They share one connection pool, whose connections are replaced
 periodically so that DNS changes are picked up.
 

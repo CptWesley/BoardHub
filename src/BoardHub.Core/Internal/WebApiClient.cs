@@ -118,7 +118,7 @@ internal sealed class WebApiClient(
         if (!isJson)
         {
             throw new PlatformException(
-                $"{baseAddress.Host} did not respond with JSON; the credentials are probably invalid or expired.",
+                $"{baseAddress.Host} did not respond with JSON; the credentials are probably missing, invalid or expired.",
                 response.StatusCode);
         }
 
