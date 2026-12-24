@@ -6,9 +6,21 @@
     <OutputType>exe</OutputType>
   </PropertyGroup>
 
+  <ItemGroup Label="Analyzers">
+    <PackageReference Include="xunit.analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
   <ItemGroup Label="Test core">
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Label="Test core" Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
     <PackageReference Include="xunit.v3.mtp-off" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- xunit v3 does not support anything older than .NET 8. -->
+  <ItemGroup Label="Test core" Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+    <PackageReference Include="xunit" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>

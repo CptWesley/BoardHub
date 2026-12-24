@@ -4,6 +4,7 @@
 
   <PropertyGroup>
     <OutputType>exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
     <IsPublishable>true</IsPublishable>
   </PropertyGroup>
 

@@ -3,22 +3,29 @@
   <Import Project="../props/package.props" />
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
     <Description>Vendor-agnostic abstractions for reading work items, pull requests and discussions from git hosting platforms.</Description>
     <PackageTags>git;issues;work-items;pull-requests;boards;abstractions</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+
+  <ItemGroup Label="Part of .NET Core 3.0 and later" Condition="'$(TargetFramework)' == 'netstandard2.0'">
     <!-- Defines IAsyncEnumerable, which is part of the public API, so consumers must get it too. -->
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
+  </ItemGroup>
+
+  <ItemGroup Label="Part of .NET 8 and later" Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
     <PackageReference Include="Microsoft.Bcl.TimeProvider" />
-    <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="System.Text.Json" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="BoardHub.AzureDevOps" />
     <InternalsVisibleTo Include="BoardHub.GitHub" />
+    <InternalsVisibleTo Include="BoardHub.Tests" />
   </ItemGroup>
 
 </Project>

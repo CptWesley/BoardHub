@@ -5,22 +5,38 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     <CentralPackageVersionOverrideEnabled>true</CentralPackageVersionOverrideEnabled>
   </PropertyGroup>
+  <ItemGroup Label="Dependencies of the packages">
+    <!-- Consumers can't use anything older, so these are the lowest versions that work, not the latest. -->
+    <!-- Lowest version that System.Text.Json accepts. -->
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="8.0.0" />
+    <PackageVersion Include="Microsoft.Bcl.TimeProvider" Version="8.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="2.1.0" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="2.1.0" />
+    <!-- 8.0 introduced JsonNamingPolicy.SnakeCaseLower; 8.0.5 is the first version without known vulnerabilities. -->
+    <PackageVersion Include="System.Text.Json" Version="8.0.5" />
+  </ItemGroup>
+  <!-- .NET 11 includes the abstractions, with ServiceCollection in them. Versions before 6.0 define that type themselves. -->
+  <ItemGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))">
+    <PackageVersion Update="Microsoft.Extensions.DependencyInjection" Version="6.0.0" />
+  </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
     <PackageVersion Include="AwesomeAssertions.Analyzers" Version="9.0.8" />
     <PackageVersion Include="AwesomeAssertions.Json" Version="9.0.0" />
     <PackageVersion Include="coverlet.msbuild" Version="10.1.1" />
-    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Bcl.TimeProvider" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="MongoDB.Analyzer" Version="2.0.0" />
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="Moq.Analyzers" Version="0.4.2" />
     <PackageVersion Include="StyleCop.Analyzers" Version="1.3.180" />
-    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
+    <PackageVersion Include="System.Linq.Async" Version="6.0.3" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="xunit.v3.mtp-off" Version="4.0.4" />
+  </ItemGroup>
+  <ItemGroup Label="Versions that support .NET 5" Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+    <PackageVersion Update="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+    <PackageVersion Update="xunit.runner.visualstudio" Version="2.4.5" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="AsyncFixer" Version="2.1.0" />
@@ -33,6 +49,7 @@
     <PackageVersion Include="Qowaiv.CodeGeneration.SingleValueObjects" Version="1.1.6" />
     <PackageVersion Include="SerilogAnalyzer" Version="0.15.0" />
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
+    <PackageVersion Include="xunit.analyzers" Version="2.4.0" />
   </ItemGroup>
   <ItemGroup>
     <ThirdPartyLicense Include="SonarAnalyzer.CSharp" Hash="IBM9yngU7omFyJOMSFSy0w" />

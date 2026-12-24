@@ -110,7 +110,7 @@ internal sealed class WebApiClient(
         var isJson = response.Content?.Headers.ContentType?.MediaType?.EndsWith("json", StringComparison.OrdinalIgnoreCase) == true;
         if (!response.IsSuccessStatusCode)
         {
-            var details = isJson ? GetErrorMessage(await response.Content!.ReadAsStringAsync().ConfigureAwait(false)) : null;
+            var details = isJson ? GetErrorMessage(await response.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)) : null;
             throw new PlatformException(
                 $"{baseAddress.Host} responded with {(int)response.StatusCode} ({response.ReasonPhrase}): {details ?? "no details"}",
                 response.StatusCode);
@@ -126,7 +126,7 @@ internal sealed class WebApiClient(
 
         try
         {
-            using var stream = await response.Content!.ReadAsStreamAsync().ConfigureAwait(false);
+            using var stream = await response.Content!.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             return await JsonSerializer.DeserializeAsync<T>(stream, jsonOptions, cancellationToken).ConfigureAwait(false)
                 ?? throw new PlatformException($"{baseAddress.Host} responded with an empty document.", response.StatusCode);
         }

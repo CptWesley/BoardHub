@@ -104,7 +104,7 @@ internal sealed class DeviceFlow(
         var interval = TimeSpan.FromSeconds(code.Interval);
         while (true)
         {
-            await timeProvider.Delay(interval, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(interval, timeProvider, cancellationToken).ConfigureAwait(false);
             var token = await PostAsync<TokenDto>(tokenEndpoint, tokenForm, cancellationToken).ConfigureAwait(false);
 
             switch (token.Error)
@@ -132,7 +132,7 @@ internal sealed class DeviceFlow(
         T? result = null;
         try
         {
-            result = JsonSerializer.Deserialize<T>(await response.Content.ReadAsStringAsync().ConfigureAwait(false), JsonOptions);
+            result = JsonSerializer.Deserialize<T>(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false), JsonOptions);
         }
         catch (JsonException)
         {

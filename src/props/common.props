@@ -4,7 +4,6 @@
     <OutputType>Library</OutputType>
     <IsPublishable>false</IsPublishable>
     <IsPackable>false</IsPackable>
-    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>15.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
