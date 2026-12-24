@@ -1,7 +1,7 @@
-using System.Globalization;
-using System.Runtime.CompilerServices;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace BoardHub.AzureDevOps;
 
@@ -17,7 +17,7 @@ internal sealed class AzureDevOpsPullRequest(AzureDevOpsOrganization organizatio
 
     public string? Description => pull.Description;
 
-    public string Author => pull.CreatedBy?.DisplayName ?? "";
+    public string Author => pull.CreatedBy?.DisplayName ?? string.Empty;
 
     public IReadOnlyList<string> Labels { get; } = [.. (pull.Labels ?? []).Select(label => label.Name)];
 
@@ -69,7 +69,7 @@ internal sealed class AzureDevOpsPullRequest(AzureDevOpsOrganization organizatio
             var comments = thread.Comments
                 .Where(comment => !comment.IsDeleted && comment.CommentType != "system")
                 .OrderBy(comment => comment.PublishedDate)
-                .Select(comment => new Comment(comment.PublishedDate, comment.Author?.DisplayName ?? "", comment.Content ?? ""))
+                .Select(comment => new Comment(comment.PublishedDate, comment.Author?.DisplayName ?? string.Empty, comment.Content ?? string.Empty))
                 .ToList();
             if (comments.Count == 0)
                 continue;

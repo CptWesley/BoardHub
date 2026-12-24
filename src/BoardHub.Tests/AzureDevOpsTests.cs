@@ -1,7 +1,7 @@
-using System.Net;
-using System.Text.Json;
 using BoardHub.AzureDevOps;
 using BoardHub.Core;
+using System.Net;
+using System.Text.Json;
 
 namespace BoardHub.Tests;
 
@@ -237,8 +237,10 @@ public class AzureDevOpsTests
         _server
             .On($"GET {repositories}?api-version=7.1", """{"value":[{"id":"a"},{"id":"b"},{"id":"off","isDisabled":true}]}""")
             .On($"POST {repositories}/a/pullrequestquery?api-version=7.1", """{"results":[{},{}]}""", HttpStatusCode.Created)
-            .On($"POST {repositories}/b/pullrequestquery?api-version=7.1",
-                $$"""{"results":[{"{{hash}}":[{{Pull(6, "b")}},{{Pull(8, "b")}}]},{"{{hash}}":[{{Pull(6, "b")}}]}]}""", HttpStatusCode.Created)
+            .On(
+                $"POST {repositories}/b/pullrequestquery?api-version=7.1",
+                $$"""{"results":[{"{{hash}}":[{{Pull(6, "b")}},{{Pull(8, "b")}}]},{"{{hash}}":[{{Pull(6, "b")}}]}]}""",
+                HttpStatusCode.Created)
             .On($"GET {repositories}/b/pullRequests/8/workitems?api-version=7.1", """{"value":[{"id":"3"},{"id":"2"}]}""")
             .On(Batch, List([Item(2), Item(3)]))
             .On($"GET {repositories}/b/pullRequests/6/workitems?api-version=7.1", """{"value":[]}""");

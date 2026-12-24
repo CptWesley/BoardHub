@@ -12,6 +12,7 @@ public sealed class GitHubDeviceFlowAuthentication : IGitHubAuthentication
 {
     private readonly DeviceFlow _flow;
 
+    /// <summary>Initializes a new instance of the <see cref="GitHubDeviceFlowAuthentication"/> class.</summary>
     /// <param name="clientId">The client ID of a GitHub App or OAuth app that has the device flow enabled.</param>
     /// <param name="prompt">Shows the code and the address to the user. The sign-in continues when it returns.</param>
     /// <param name="scope">

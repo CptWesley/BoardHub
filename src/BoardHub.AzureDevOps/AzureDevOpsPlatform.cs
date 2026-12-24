@@ -1,6 +1,6 @@
-using System.Text.Json;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
+using System.Text.Json;
 
 namespace BoardHub.AzureDevOps;
 
@@ -11,6 +11,7 @@ public sealed class AzureDevOpsPlatform : IPlatform
 
     private readonly WebApiClient _api;
 
+    /// <summary>Initializes a new instance of the <see cref="AzureDevOpsPlatform"/> class.</summary>
     /// <param name="authentication">Authenticates the requests; null for anonymous access, which only reaches public projects.</param>
     public AzureDevOpsPlatform(IAzureDevOpsAuthentication? authentication = null)
         : this(authentication, SharedHttpClientFactory.CreateClient)

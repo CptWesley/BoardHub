@@ -1,6 +1,6 @@
-using System.Runtime.CompilerServices;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
+using System.Runtime.CompilerServices;
 
 namespace BoardHub.AzureDevOps;
 
@@ -28,7 +28,7 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
         WorkItemState? state = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var stateFilter = "";
+        var stateFilter = string.Empty;
         if (state is not null)
         {
             var types = await organization.GetWorkItemTypesAsync(project.Name, cancellationToken).ConfigureAwait(false);
@@ -89,7 +89,7 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
             _ => "all",
         };
 
-        for (var skip = 0; ; skip += PullRequestPageSize)
+        for (var skip = 0; ;)
         {
             var page = await organization.Api.GetAsync<ListDto<PullRequestDto>>(
                 $"{ApiPath}/git/pullrequests?searchCriteria.status={status}&$top={PullRequestPageSize}&$skip={skip}&api-version=7.1",
@@ -100,6 +100,8 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
 
             if (page.Value.Count < PullRequestPageSize)
                 yield break;
+
+            skip += PullRequestPageSize;
         }
     }
 

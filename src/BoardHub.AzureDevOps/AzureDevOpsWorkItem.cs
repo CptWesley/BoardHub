@@ -1,7 +1,7 @@
-using System.Globalization;
-using System.Runtime.CompilerServices;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace BoardHub.AzureDevOps;
 
@@ -28,9 +28,9 @@ internal sealed class AzureDevOpsWorkItem(
 
     public string? Description => fields.Description;
 
-    public string Author => fields.CreatedBy ?? "";
+    public string Author => fields.CreatedBy ?? string.Empty;
 
-    public IReadOnlyList<string> Labels { get; } = fields.Tags;
+    public IReadOnlyList<string> Labels { get; } = fields.GetTags();
 
     public DateTime CreatedAt => fields.CreatedDate;
 
@@ -53,9 +53,8 @@ internal sealed class AzureDevOpsWorkItem(
     public async Task<IWorkItem?> GetParentAsync(CancellationToken cancellationToken = default)
     {
         var parents = organization.GetWorkItemsAsync(LinkedIds(link => link.Rel == ParentRelation), cancellationToken);
-        await foreach (var parent in parents.ConfigureAwait(false))
-            return parent;
-        return null;
+        await using var enumerator = parents.ConfigureAwait(false).GetAsyncEnumerator();
+        return await enumerator.MoveNextAsync() ? enumerator.Current : null;
     }
 
     public IAsyncEnumerable<IWorkItem> GetChildrenAsync(CancellationToken cancellationToken = default) =>
@@ -83,13 +82,13 @@ internal sealed class AzureDevOpsWorkItem(
         string? continuationToken = null;
         do
         {
-            var continuation = continuationToken is null ? "" : $"&continuationToken={Uri.EscapeDataString(continuationToken)}";
+            var continuation = continuationToken is null ? string.Empty : $"&continuationToken={Uri.EscapeDataString(continuationToken)}";
             var page = await organization.Api.GetAsync<WorkItemCommentsDto>(
                 $"{organization.UrlPath(fields.Project)}/_apis/wit/workItems/{Id}/comments?$top=200&order=asc{continuation}&api-version=7.1-preview.4",
                 cancellationToken).ConfigureAwait(false);
 
             foreach (var comment in page.Comments)
-                yield return new Discussion([new Comment(comment.CreatedDate, comment.CreatedBy?.DisplayName ?? "", comment.Text ?? "")]);
+                yield return new Discussion([new Comment(comment.CreatedDate, comment.CreatedBy?.DisplayName ?? string.Empty, comment.Text ?? string.Empty)]);
             continuationToken = page.ContinuationToken;
         }
         while (!string.IsNullOrEmpty(continuationToken));

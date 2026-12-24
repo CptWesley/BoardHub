@@ -1,6 +1,6 @@
-using System.Net;
 using BoardHub.Core;
 using BoardHub.GitHub;
+using System.Net;
 
 namespace BoardHub.Tests;
 
@@ -38,7 +38,8 @@ public class GitHubTests
     {
         var workspace = await GetWorkspaceAsync();
         _server
-            .On("GET /repos/o/r/issues?state=open&per_page=100",
+            .On(
+                "GET /repos/o/r/issues?state=open&per_page=100",
                 $"[{Issue(3, ",\"type\":{\"name\":\"Epic\"}")},{Issue(2, ",\"pull_request\":{}")}]",
                 link: "<https://api.github.com/x?page=1>; rel=\"prev\", <https://api.github.com/repositories/1/issues?page=2>; rel=\"next\"")
             .On("GET /repositories/1/issues?page=2", $"[{Issue(1)}]");
@@ -76,7 +77,9 @@ public class GitHubTests
         var workspace = await GetWorkspaceAsync();
         _server
             .On("GET /repos/o/r/issues/1", Issue(1))
-            .On("GET /repos/o/r/issues/1/sub_issues?per_page=100", $"[{Issue(2)}]",
+            .On(
+                "GET /repos/o/r/issues/1/sub_issues?per_page=100",
+                $"[{Issue(2)}]",
                 link: "<https://api.github.com/repositories/1/issues/1/sub_issues?page=2>; rel=\"next\"");
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
@@ -230,9 +233,11 @@ public class GitHubTests
 
         Assert.Equal(["o/r 5", "o/other 7"], items.Select(item => $"{item.WorkspacePath} {item.Id}"));
         var body = _server.Requests.Single(request => request.Request == "POST /graphql").Body!;
-        Assert.Contains("""
+        Assert.Contains(
+            """
             "variables":{"owner":"o","name":"r","number":1}
-            """, body);
+            """,
+            body);
     }
 
     [Fact]

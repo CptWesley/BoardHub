@@ -1,4 +1,4 @@
-﻿namespace BoardHub.Core;
+namespace BoardHub.Core;
 
 /// <summary>
 /// Read-only access to a vendor's project information. Implementations are thread-safe.

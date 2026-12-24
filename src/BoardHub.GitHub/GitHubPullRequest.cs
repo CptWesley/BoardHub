@@ -1,7 +1,7 @@
-using System.Globalization;
-using System.Runtime.CompilerServices;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace BoardHub.GitHub;
 
@@ -25,10 +25,12 @@ internal sealed class GitHubPullRequest(WebApiClient api, RepositoryDto reposito
 
     public Uri Url { get; } = new(pull.HtmlUrl);
 
-    public PullRequestState State =>
-        pull.MergedAt is not null ? PullRequestState.Merged
-        : pull.State == "closed" ? PullRequestState.Closed
-        : PullRequestState.Open;
+    public PullRequestState State => pull switch
+    {
+        { MergedAt: not null } => PullRequestState.Merged,
+        { State: "closed" } => PullRequestState.Closed,
+        _ => PullRequestState.Open,
+    };
 
     public bool IsDraft => pull.Draft;
 

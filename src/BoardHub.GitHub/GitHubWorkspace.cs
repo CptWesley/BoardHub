@@ -1,6 +1,6 @@
-using System.Runtime.CompilerServices;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
+using System.Runtime.CompilerServices;
 
 namespace BoardHub.GitHub;
 

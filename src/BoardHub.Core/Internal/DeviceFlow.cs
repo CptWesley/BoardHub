@@ -61,14 +61,16 @@ internal sealed class DeviceFlow(
         if (_refreshToken is null)
             return null;
 
-        // Not cancellable: GitHub's refresh tokens work only once, so abandoning the response would lose the session.
-        var token = await PostAsync<TokenDto>(tokenEndpoint, new()
+        var form = new Dictionary<string, string>
         {
             ["client_id"] = clientId,
             ["grant_type"] = "refresh_token",
             ["refresh_token"] = _refreshToken,
             ["scope"] = scope,
-        }, CancellationToken.None).ConfigureAwait(false);
+        };
+
+        // Not cancellable: GitHub's refresh tokens work only once, so abandoning the response would lose the session.
+        var token = await PostAsync<TokenDto>(tokenEndpoint, form, CancellationToken.None).ConfigureAwait(false);
         if (token.Error is null)
             return token;
 
@@ -78,11 +80,12 @@ internal sealed class DeviceFlow(
 
     private async Task<TokenDto> SignInAsync(CancellationToken cancellationToken)
     {
-        var code = await PostAsync<DeviceCodeDto>(deviceCodeEndpoint, new()
+        var codeForm = new Dictionary<string, string>
         {
             ["client_id"] = clientId,
             ["scope"] = scope,
-        }, cancellationToken).ConfigureAwait(false);
+        };
+        var code = await PostAsync<DeviceCodeDto>(deviceCodeEndpoint, codeForm, cancellationToken).ConfigureAwait(false);
         if (code.Error is not null)
             throw Rejected(code);
 
@@ -90,17 +93,19 @@ internal sealed class DeviceFlow(
             new DeviceCodePrompt(code.UserCode, new Uri(code.VerificationUri), DateTimeOffset.UtcNow.AddSeconds(code.ExpiresIn)),
             cancellationToken).ConfigureAwait(false);
 
+        var tokenForm = new Dictionary<string, string>
+        {
+            ["client_id"] = clientId,
+            ["grant_type"] = "urn:ietf:params:oauth:grant-type:device_code",
+            ["device_code"] = code.DeviceCode,
+        };
+
         // Ends at the latest when the code expires, as the vendor then answers with an error.
         var interval = TimeSpan.FromSeconds(code.Interval);
         while (true)
         {
             await delay(interval, cancellationToken).ConfigureAwait(false);
-            var token = await PostAsync<TokenDto>(tokenEndpoint, new()
-            {
-                ["client_id"] = clientId,
-                ["grant_type"] = "urn:ietf:params:oauth:grant-type:device_code",
-                ["device_code"] = code.DeviceCode,
-            }, cancellationToken).ConfigureAwait(false);
+            var token = await PostAsync<TokenDto>(tokenEndpoint, tokenForm, cancellationToken).ConfigureAwait(false);
 
             switch (token.Error)
             {
@@ -149,7 +154,7 @@ internal sealed class DeviceFlow(
     private PlatformException Rejected(ResponseDto response) =>
         new($"{tokenEndpoint.Host} rejected the sign-in: {response.ErrorDescription ?? response.Error}");
 
-    private abstract class ResponseDto
+    internal abstract class ResponseDto
     {
         public string? Error { get; set; }
         public string? ErrorDescription { get; set; }
@@ -158,28 +163,28 @@ internal sealed class DeviceFlow(
         public abstract bool IsComplete { get; }
     }
 
-    private sealed class DeviceCodeDto : ResponseDto
+    internal sealed class DeviceCodeDto : ResponseDto
     {
-        public string DeviceCode { get; set; } = "";
-        public string UserCode { get; set; } = "";
-        public string VerificationUri { get; set; } = "";
+        public string DeviceCode { get; set; } = string.Empty;
+        public string UserCode { get; set; } = string.Empty;
+        public string VerificationUri { get; set; } = string.Empty;
         public int ExpiresIn { get; set; }
 
         /// <summary>The seconds between polls; the standard prescribes 5 when it is left out.</summary>
         public int Interval { get; set; } = 5;
 
         public override bool IsComplete =>
-            DeviceCode != "" && UserCode != "" && Uri.TryCreate(VerificationUri, UriKind.Absolute, out _);
+            DeviceCode != string.Empty && UserCode != string.Empty && Uri.TryCreate(VerificationUri, UriKind.Absolute, out _);
     }
 
-    private sealed class TokenDto : ResponseDto
+    internal sealed class TokenDto : ResponseDto
     {
-        public string AccessToken { get; set; } = "";
+        public string AccessToken { get; set; } = string.Empty;
 
         /// <summary>Null when the token does not expire.</summary>
         public int? ExpiresIn { get; set; }
         public string? RefreshToken { get; set; }
 
-        public override bool IsComplete => AccessToken != "";
+        public override bool IsComplete => AccessToken != string.Empty;
     }
 }

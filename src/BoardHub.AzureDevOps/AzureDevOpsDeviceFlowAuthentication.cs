@@ -15,6 +15,7 @@ public sealed class AzureDevOpsDeviceFlowAuthentication : IAzureDevOpsAuthentica
 
     private readonly DeviceFlow _flow;
 
+    /// <summary>Initializes a new instance of the <see cref="AzureDevOpsDeviceFlowAuthentication"/> class.</summary>
     /// <param name="clientId">
     /// The client ID of an Entra app registration that allows public client flows and has the delegated Azure DevOps
     /// permissions vso.work and vso.code.

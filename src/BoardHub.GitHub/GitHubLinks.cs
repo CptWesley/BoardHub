@@ -16,7 +16,9 @@ internal static class GitHubLinks
     public static Task<IReadOnlyList<LinkDto>> GetClosingIssuesAsync(
         WebApiClient api, string workspacePath, int number, CancellationToken cancellationToken) =>
         QueryAsync(
-            api, workspacePath, number,
+            api,
+            workspacePath,
+            number,
             $"pullRequest(number: $number) {{ closingIssuesReferences(first: 100) {Nodes} }}",
             repository => repository.PullRequest?.ClosingIssuesReferences,
             cancellationToken);
@@ -25,7 +27,9 @@ internal static class GitHubLinks
     public static Task<IReadOnlyList<LinkDto>> GetClosingPullRequestsAsync(
         WebApiClient api, string workspacePath, int number, CancellationToken cancellationToken) =>
         QueryAsync(
-            api, workspacePath, number,
+            api,
+            workspacePath,
+            number,
             $"issue(number: $number) {{ closedByPullRequestsReferences(first: 100, includeClosedPrs: true) {Nodes} }}",
             repository => repository.Issue?.ClosedByPullRequestsReferences,
             cancellationToken);

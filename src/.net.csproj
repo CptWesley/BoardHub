@@ -18,6 +18,10 @@
     <AdditionalFiles Remove="packages/**" />
   </ItemGroup>
 
+  <ItemGroup Label="Analyzer configuration">
+    <GlobalAnalyzerConfigFiles Include="analyzers-config.ini" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="DotNetProjectFile.Analyzers"  PrivateAssets="all" />
   </ItemGroup>

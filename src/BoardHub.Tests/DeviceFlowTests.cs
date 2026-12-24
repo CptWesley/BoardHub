@@ -1,7 +1,7 @@
-using System.Net;
 using BoardHub.AzureDevOps;
 using BoardHub.Core;
 using BoardHub.GitHub;
+using System.Net;
 
 namespace BoardHub.Tests;
 
@@ -14,6 +14,7 @@ public class DeviceFlowTests
     private const string Code = """
         {"device_code":"device","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}
         """;
+
     private const string Pending = """{"error":"authorization_pending"}""";
 
     private readonly StubServer _server = new();

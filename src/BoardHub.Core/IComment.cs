@@ -1,4 +1,4 @@
-﻿namespace BoardHub.Core;
+namespace BoardHub.Core;
 
 public interface IComment
 {

@@ -1,6 +1,6 @@
-using System.Text.Json;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
+using System.Text.Json;
 
 namespace BoardHub.GitHub;
 
@@ -11,6 +11,7 @@ public sealed class GitHubPlatform : IPlatform
 
     private readonly WebApiClient _api;
 
+    /// <summary>Initializes a new instance of the <see cref="GitHubPlatform"/> class.</summary>
     /// <param name="authentication">
     /// Authenticates the requests; null for anonymous access, which only reaches public repositories and has a low rate limit.
     /// </param>

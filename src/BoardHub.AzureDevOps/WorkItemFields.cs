@@ -5,13 +5,13 @@ namespace BoardHub.AzureDevOps;
 /// <summary>Typed access to the fields of a work item. Azure DevOps leaves out fields without a value.</summary>
 internal sealed class WorkItemFields(IReadOnlyDictionary<string, JsonElement> fields)
 {
-    public string Project => Text("System.TeamProject") ?? "";
+    public string Project => Text("System.TeamProject") ?? string.Empty;
 
-    public string Type => Text("System.WorkItemType") ?? "";
+    public string Type => Text("System.WorkItemType") ?? string.Empty;
 
-    public string State => Text("System.State") ?? "";
+    public string State => Text("System.State") ?? string.Empty;
 
-    public string Title => Text("System.Title") ?? "";
+    public string Title => Text("System.Title") ?? string.Empty;
 
     /// <summary>Bugs have reproduction steps where other types have a description.</summary>
     public string? Description => Text("System.Description") ?? Text("Microsoft.VSTS.TCM.ReproSteps");
@@ -20,8 +20,8 @@ internal sealed class WorkItemFields(IReadOnlyDictionary<string, JsonElement> fi
 
     public string? AssignedTo => Identity("System.AssignedTo");
 
-    public IReadOnlyList<string> Tags =>
-        [.. (Text("System.Tags") ?? "").Split(';').Select(tag => tag.Trim()).Where(tag => tag.Length > 0)];
+    public IReadOnlyList<string> GetTags() =>
+        [.. (Text("System.Tags") ?? string.Empty).Split(';').Select(tag => tag.Trim()).Where(tag => tag.Length > 0)];
 
     public DateTime CreatedDate => Date("System.CreatedDate") ?? default;
 

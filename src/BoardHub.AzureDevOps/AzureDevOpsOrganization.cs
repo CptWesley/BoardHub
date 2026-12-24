@@ -1,7 +1,7 @@
-using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
 using BoardHub.Core;
 using BoardHub.Core.Internal;
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 
 namespace BoardHub.AzureDevOps;
 

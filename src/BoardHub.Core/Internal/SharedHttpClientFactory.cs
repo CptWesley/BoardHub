@@ -1,5 +1,5 @@
-using System.Net;
 using Microsoft.Extensions.DependencyInjection;
+using System.Net;
 
 namespace BoardHub.Core.Internal;
 

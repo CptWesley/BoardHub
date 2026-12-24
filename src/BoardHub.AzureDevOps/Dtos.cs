@@ -9,27 +9,27 @@ internal sealed class ListDto<T>
 
 internal sealed class ProjectDto
 {
-    public string Name { get; set; } = "";
+    public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
 }
 
 internal sealed class IdentityDto
 {
-    public string DisplayName { get; set; } = "";
+    public string DisplayName { get; set; } = string.Empty;
 }
 
 internal sealed class WorkItemTypeDto
 {
-    public string Name { get; set; } = "";
+    public string Name { get; set; } = string.Empty;
     public List<WorkItemStateDto> States { get; set; } = [];
 }
 
 internal sealed class WorkItemStateDto
 {
-    public string Name { get; set; } = "";
+    public string Name { get; set; } = string.Empty;
 
     /// <summary>Proposed, InProgress, Resolved, Completed or Removed, however the project named its states.</summary>
-    public string Category { get; set; } = "";
+    public string Category { get; set; } = string.Empty;
 }
 
 internal sealed class QueryResultDto
@@ -53,8 +53,8 @@ internal sealed class WorkItemDto
 
 internal sealed class RelationDto
 {
-    public string Rel { get; set; } = "";
-    public string Url { get; set; } = "";
+    public string Rel { get; set; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
 }
 
 internal sealed class WorkItemCommentsDto
@@ -72,29 +72,29 @@ internal sealed class WorkItemCommentDto
 
 internal sealed class RepositoryDto
 {
-    public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
     public bool IsDisabled { get; set; }
     public ProjectDto Project { get; set; } = new();
 }
 
 internal sealed class LabelDto
 {
-    public string Name { get; set; } = "";
+    public string Name { get; set; } = string.Empty;
 }
 
 internal sealed class PullRequestDto
 {
     public int PullRequestId { get; set; }
-    public string Title { get; set; } = "";
+    public string Title { get; set; } = string.Empty;
     public string? Description { get; set; }
-    public string Status { get; set; } = "";
+    public string Status { get; set; } = string.Empty;
     public bool IsDraft { get; set; }
     public IdentityDto? CreatedBy { get; set; }
     public DateTime CreationDate { get; set; }
     public DateTime? ClosedDate { get; set; }
-    public string SourceRefName { get; set; } = "";
-    public string TargetRefName { get; set; } = "";
+    public string SourceRefName { get; set; } = string.Empty;
+    public string TargetRefName { get; set; } = string.Empty;
     public RepositoryDto Repository { get; set; } = new();
 
     /// <summary>Null when the pull request has no labels.</summary>
@@ -109,7 +109,7 @@ internal sealed class PullRequestQueryDto
 
 internal sealed class ResourceReferenceDto
 {
-    public string Id { get; set; } = "";
+    public string Id { get; set; } = string.Empty;
 }
 
 internal sealed class ThreadDto

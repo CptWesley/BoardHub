@@ -68,7 +68,7 @@ internal sealed class WebApiClient(
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string uri, string? json, CancellationToken cancellationToken)
     {
         var target = new Uri(baseAddress, uri);
-        for (var redirects = 0; ; redirects++)
+        for (var redirects = 0; ;)
         {
             // Never send the credentials anywhere else, whatever a response links to.
             if (!IsSameOrigin(target))
@@ -97,6 +97,8 @@ internal sealed class WebApiClient(
                 if (method != HttpMethod.Get || redirects == MaxRedirects)
                     throw new PlatformException($"{baseAddress.Host} returned an unexpected redirect.", response.StatusCode);
             }
+
+            redirects++;
         }
     }
 

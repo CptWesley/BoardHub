@@ -4,25 +4,25 @@ namespace BoardHub.GitHub;
 
 internal sealed class RepositoryDto
 {
-    public string FullName { get; set; } = "";
-    public string Name { get; set; } = "";
+    public string FullName { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
-    public string HtmlUrl { get; set; } = "";
+    public string HtmlUrl { get; set; } = string.Empty;
 }
 
 internal sealed class UserDto
 {
-    public string Login { get; set; } = "";
+    public string Login { get; set; } = string.Empty;
 }
 
 internal sealed class NamedDto
 {
-    public string Name { get; set; } = "";
+    public string Name { get; set; } = string.Empty;
 }
 
 internal sealed class BranchDto
 {
-    public string Ref { get; set; } = "";
+    public string Ref { get; set; } = string.Empty;
 
     /// <summary>Null when the repository was deleted, which can only happen to the source of a pull request.</summary>
     public RepositoryDto? Repo { get; set; }
@@ -31,11 +31,11 @@ internal sealed class BranchDto
 internal sealed class IssueDto
 {
     public int Number { get; set; }
-    public string RepositoryUrl { get; set; } = "";
-    public string HtmlUrl { get; set; } = "";
-    public string Title { get; set; } = "";
+    public string RepositoryUrl { get; set; } = string.Empty;
+    public string HtmlUrl { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
     public string? Body { get; set; }
-    public string State { get; set; } = "";
+    public string State { get; set; } = string.Empty;
     public UserDto? User { get; set; }
     public List<NamedDto> Labels { get; set; } = [];
     public List<UserDto> Assignees { get; set; } = [];
@@ -51,10 +51,10 @@ internal sealed class IssueDto
 internal sealed class PullRequestDto
 {
     public int Number { get; set; }
-    public string HtmlUrl { get; set; } = "";
-    public string Title { get; set; } = "";
+    public string HtmlUrl { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
     public string? Body { get; set; }
-    public string State { get; set; } = "";
+    public string State { get; set; } = string.Empty;
     public bool Draft { get; set; }
     public UserDto? User { get; set; }
     public List<NamedDto> Labels { get; set; } = [];
@@ -74,7 +74,7 @@ internal sealed class LinksResponseDto
 
 internal sealed class GraphQLErrorDto
 {
-    public string Message { get; set; } = "";
+    public string Message { get; set; } = string.Empty;
 }
 
 internal sealed class LinksDataDto
@@ -118,7 +118,7 @@ internal sealed class LinkDto
 internal sealed class LinkRepositoryDto
 {
     [JsonPropertyName("nameWithOwner")]
-    public string NameWithOwner { get; set; } = "";
+    public string NameWithOwner { get; set; } = string.Empty;
 }
 
 internal sealed class CommentDto
@@ -146,7 +146,7 @@ internal sealed class ReviewCommentDto
     public UserDto? User { get; set; }
     public string? Body { get; set; }
     public DateTime CreatedAt { get; set; }
-    public string Path { get; set; } = "";
+    public string Path { get; set; } = string.Empty;
 
     /// <summary>Null when the line is no longer part of the diff.</summary>
     public int? Line { get; set; }

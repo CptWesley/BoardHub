@@ -1,4 +1,4 @@
-﻿namespace BoardHub.Core;
+namespace BoardHub.Core;
 
 /// <summary>A container of work items and pull requests: a GitHub repository or an Azure DevOps project.</summary>
 public interface IWorkspace
