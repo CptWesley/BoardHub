@@ -123,6 +123,17 @@ public class GitHubTests
     }
 
     [Fact]
+    public async Task PullRequestsByCommit_AcceptAbbreviatedAndSha256Hashes()
+    {
+        var workspace = await GetWorkspaceAsync();
+        foreach (var hash in new[] { "0123abc", new string('a', 64) })
+        {
+            _server.On($"GET /repos/o/r/commits/{hash}/pulls?per_page=100", $"[{Pull(1)}]");
+            Assert.Single(await workspace.GetPullRequestsByCommitAsync(hash, Token));
+        }
+    }
+
+    [Fact]
     public async Task PullRequestsByCommit_AreEmptyForUnknownCommit()
     {
         var workspace = await GetWorkspaceAsync();
@@ -134,7 +145,7 @@ public class GitHubTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("0123abc")]
+    [InlineData("abc")]
     [InlineData("z123456789abcdef0123456789abcdef01234567")]
     public async Task InvalidCommitHash_IsRejected(string hash)
     {

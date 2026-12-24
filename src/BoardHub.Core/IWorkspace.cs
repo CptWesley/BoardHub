@@ -33,8 +33,11 @@ public interface IWorkspace
     /// Gets the pull requests that contain a commit or whose merge created it, newest first. Empty when there are none or
     /// the commit does not exist.
     /// </summary>
-    /// <param name="commitHash">The full hash of the commit: 40 hexadecimal characters.</param>
+    /// <param name="commitHash">
+    /// The hash of the commit. A full hash works everywhere. GitHub also accepts an abbreviated one, but treats it as not
+    /// existing when it matches several commits.
+    /// </param>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <exception cref="ArgumentException">The hash is abbreviated or malformed.</exception>
+    /// <exception cref="ArgumentException">The hash does not have the format the vendor expects.</exception>
     public Task<IReadOnlyList<IPullRequest>> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default);
 }

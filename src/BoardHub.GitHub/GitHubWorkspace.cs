@@ -71,7 +71,8 @@ internal sealed class GitHubWorkspace(WebApiClient api, RepositoryDto repository
 
     public async Task<IReadOnlyList<IPullRequest>> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default)
     {
-        var hash = Parsing.CommitHash(commitHash);
+        // From the shortest abbreviation Git allows to a full SHA-256 hash; SHA-1 hashes have 40 characters.
+        var hash = Parsing.CommitHash(commitHash, 4, 64);
         try
         {
             var pulls = await api.GetAllPagesAsync<PullRequestDto>(

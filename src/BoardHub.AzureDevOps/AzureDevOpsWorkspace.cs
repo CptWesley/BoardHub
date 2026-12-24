@@ -112,7 +112,8 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
     /// <summary>Azure DevOps can only look up commits per repository, so this asks every repository in the project.</summary>
     public async Task<IReadOnlyList<IPullRequest>> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default)
     {
-        string[] items = [Parsing.CommitHash(commitHash)];
+        // Azure DevOps rejects anything but full SHA-1 hashes.
+        string[] items = [Parsing.CommitHash(commitHash, 40, 40)];
         var body = new { queries = new[] { new { type = "commit", items }, new { type = "lastMergeCommit", items } } };
 
         var repositories = await organization.Api.GetAsync<ListDto<RepositoryDto>>(

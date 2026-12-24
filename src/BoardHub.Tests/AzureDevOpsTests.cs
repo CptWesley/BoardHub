@@ -176,6 +176,15 @@ public class AzureDevOpsTests
     }
 
     [Fact]
+    public async Task PullRequestsByCommit_RequireFullSha1Hash()
+    {
+        var workspace = await GetWorkspaceAsync();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => workspace.GetPullRequestsByCommitAsync("0123abc", Token));
+        await Assert.ThrowsAsync<ArgumentException>(() => workspace.GetPullRequestsByCommitAsync(new string('a', 64), Token));
+    }
+
+    [Fact]
     public async Task WithoutAuthentication_RequestsAreAnonymous()
     {
         _server.On("GET /org/_apis/projects/p?api-version=7.1", """{"name":"p"}""");

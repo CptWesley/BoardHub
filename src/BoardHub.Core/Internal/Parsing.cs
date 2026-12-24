@@ -24,15 +24,17 @@ internal static class Parsing
             : throw new ArgumentException($"'{id}' is not a valid id; expected a positive number.", nameof(id));
     }
 
-    /// <summary>Requires a full hash, as Azure DevOps can't look up abbreviated ones.</summary>
-    public static string CommitHash(string hash)
+    /// <summary>Checks and normalizes a commit hash. Which lengths are valid depends on the vendor.</summary>
+    public static string CommitHash(string hash, int minLength, int maxLength)
     {
         if (hash is null)
             throw new ArgumentNullException(nameof(hash));
 
-        return hash.Length == 40 && hash.All(Uri.IsHexDigit)
-            ? hash.ToLowerInvariant()
-            : throw new ArgumentException($"'{hash}' is not a valid commit hash; expected 40 hexadecimal characters.", nameof(hash));
+        if (hash.Length >= minLength && hash.Length <= maxLength && hash.All(Uri.IsHexDigit))
+            return hash.ToLowerInvariant();
+
+        var length = minLength == maxLength ? $"{minLength}" : $"{minLength} to {maxLength}";
+        throw new ArgumentException($"'{hash}' is not a valid commit hash; expected {length} hexadecimal characters.", nameof(hash));
     }
 
     public static WorkItemKind Kind(string typeName) => typeName.ToLowerInvariant() switch
