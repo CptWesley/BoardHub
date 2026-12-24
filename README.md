@@ -50,15 +50,25 @@ IPlatform gitHub = new GitHubPlatform(new GitHubDeviceFlowAuthentication(clientI
 IPlatform azureDevOps = new AzureDevOpsPlatform(new AzureDevOpsDeviceFlowAuthentication(clientId, ShowCode, tenant));
 ```
 
-The first request shows the code and waits until the user has signed in. Tokens are renewed automatically where the
-vendor supports it; once that is no longer possible, the next request shows a new code. Tokens are only kept in memory, so
-users sign in again after a restart.
+For Azure DevOps, an app that runs on the user's own device can skip the code and open the default browser instead,
+through [MSAL](https://learn.microsoft.com/entra/msal/dotnet/):
+
+```csharp
+IPlatform azureDevOps = new AzureDevOpsPlatform(new AzureDevOpsInteractiveAuthentication(clientId, tenant));
+```
+
+A browser that is closed halfway goes unnoticed, so pass a cancellation token to stop waiting.
+
+The first request shows the code or opens the browser, and waits until the user has signed in. Tokens are renewed
+automatically where the vendor supports it; once that is no longer possible, the next request asks the user again. Tokens
+are only kept in memory, so users sign in again after a restart.
 
 The client ID comes from an app you register once with the vendor. No client secret is needed.
 
 - **GitHub**: a GitHub App (recommended) or OAuth app, with *Enable Device Flow* checked. Give a GitHub App read-only access
   to Issues and Pull requests, and install it on the repositories to read. An OAuth app requests the `repo` scope by
   default, which includes write access, as GitHub has no read-only scope for private repositories.
-- **Azure DevOps**: a Microsoft Entra app registration with *Allow public client flows* enabled and the delegated Azure
-  DevOps permissions `vso.work` and `vso.code`. Without a tenant, any work or school account can sign in, which requires a
-  multitenant registration. Personal Microsoft accounts are not supported.
+- **Azure DevOps**: a Microsoft Entra app registration with the delegated Azure DevOps permissions `vso.work` and
+  `vso.code`. The device flow needs *Allow public client flows* enabled; the browser needs the redirect URI
+  `http://localhost` under *Mobile and desktop applications*. Without a tenant, any work or school account can sign in,
+  which requires a multitenant registration. Personal Microsoft accounts are not supported.
