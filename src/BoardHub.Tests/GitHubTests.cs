@@ -1,0 +1,149 @@
+using System.Net;
+using BoardHub.Core;
+using BoardHub.GitHub;
+
+namespace BoardHub.Tests;
+
+public class GitHubTests
+{
+    private const string Repository = """{"full_name":"o/r","name":"r","description":null,"html_url":"https://github.com/o/r"}""";
+
+    private readonly StubServer _server = new();
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static string Issue(int number, string extra = "", string repository = "o/r") => $$"""
+        {"number":{{number}},"repository_url":"https://api.github.com/repos/{{repository}}","html_url":"https://github.com/{{repository}}/issues/{{number}}",
+         "title":"t{{number}}","state":"open","user":null,"labels":[{"name":"l"}],"assignees":[{"login":"a"}],
+         "created_at":"2026-01-02T03:04:05Z","updated_at":"2026-01-02T03:04:05Z"{{extra}}}
+        """;
+
+    private static string Pull(int number, string extra = "") => $$"""
+        {"number":{{number}},"html_url":"https://github.com/o/r/pull/{{number}}","title":"p","state":"closed","draft":false,
+         "head":{"ref":"topic"},"base":{"ref":"main"},"created_at":"2026-01-02T03:04:05Z"{{extra}}}
+        """;
+
+    private GitHubPlatform CreatePlatform() => new(new GitHubPatAuthentication("secret"), _server.CreateClient);
+
+    private async Task<IWorkspace> GetWorkspaceAsync()
+    {
+        _server.On("GET /repos/o/r", Repository);
+        return (await CreatePlatform().GetWorkspaceAsync("o/r", Token))!;
+    }
+
+    [Fact]
+    public async Task WorkItems_FollowPagesAndSkipPullRequests()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On("GET /repos/o/r/issues?state=open&per_page=100",
+                $"[{Issue(3, ",\"type\":{\"name\":\"Epic\"}")},{Issue(2, ",\"pull_request\":{}")}]",
+                link: "<https://api.github.com/x?page=1>; rel=\"prev\", <https://api.github.com/repositories/1/issues?page=2>; rel=\"next\"")
+            .On("GET /repositories/1/issues?page=2", $"[{Issue(1)}]");
+
+        var items = await workspace.GetWorkItemsAsync(WorkItemState.Open, Token).ToListAsync(Token);
+
+        Assert.Equal(["3", "1"], items.Select(item => item.Id));
+        Assert.Equal([WorkItemKind.Epic, WorkItemKind.Issue], items.Select(item => item.Kind));
+        Assert.Equal("ghost", items[0].Author);
+        Assert.Equal(DateTimeKind.Utc, items[0].CreatedAt.Kind);
+        Assert.All(_server.Requests, request => Assert.Equal("Bearer secret", request.Authorization));
+    }
+
+    [Fact]
+    public async Task Hierarchy_CrossesRepositories()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On("GET /repos/o/r/issues/1", Issue(1))
+            .On("GET /repos/o/r/issues/1/parent", """{"message":"Not Found"}""", HttpStatusCode.NotFound)
+            .On("GET /repos/o/r/issues/1/sub_issues?per_page=100", $"[{Issue(7, repository: "o/other")}]")
+            .On("GET /repos/o/other/issues/7/parent", Issue(1));
+
+        var root = (await workspace.GetWorkItemAsync("1", Token))!;
+        var child = Assert.Single(await root.GetChildrenAsync(Token));
+
+        Assert.Null(await root.GetParentAsync(Token));
+        Assert.Equal("o/other", child.WorkspacePath);
+        Assert.Equal("1", (await child.GetParentAsync(Token))!.Id);
+    }
+
+    [Fact]
+    public async Task PullRequests_DistinguishMergedFromClosed()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On(
+            "GET /repos/o/r/pulls?state=closed&per_page=100",
+            $"[{Pull(2, ",\"merged_at\":\"2026-01-03T00:00:00Z\"")},{Pull(1)}]");
+
+        var merged = await workspace.GetPullRequestsAsync(PullRequestState.Merged, Token).ToListAsync(Token);
+
+        Assert.Equal("2", Assert.Single(merged).Id);
+    }
+
+    [Fact]
+    public async Task PullRequestDiscussions_CombineCommentsReviewsAndThreads()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On("GET /repos/o/r/pulls/1", Pull(1))
+            .On("GET /repos/o/r/issues/1/comments?per_page=100", """[{"body":"plain","created_at":"2026-01-03T00:00:00Z"}]""")
+            .On("GET /repos/o/r/pulls/1/reviews?per_page=100", """
+                [{"body":"summary","submitted_at":"2026-01-02T00:00:00Z"},{"body":"","submitted_at":"2026-01-02T00:00:00Z"},{"body":"pending"}]
+                """)
+            .On("GET /repos/o/r/pulls/1/comments?per_page=100", """
+                [{"id":10,"body":"question","path":"a.cs","line":null,"original_line":5,"created_at":"2026-01-01T00:00:00Z"},
+                 {"id":11,"in_reply_to_id":10,"body":"answer","path":"a.cs","created_at":"2026-01-04T00:00:00Z"}]
+                """);
+
+        var pull = (await workspace.GetPullRequestAsync("1", Token))!;
+        var discussions = await pull.GetDiscussionsAsync(Token);
+
+        Assert.Equal(
+            ["question|answer", "summary", "plain"],
+            discussions.Select(discussion => string.Join('|', discussion.Comments.Select(comment => comment.Content))));
+        Assert.Equal("a.cs", discussions[0].FilePath);
+        Assert.Equal(5, discussions[0].Line);
+    }
+
+    [Fact]
+    public async Task RenamedRepository_IsFollowedWithCredentials()
+    {
+        _server
+            .On("GET /repos/old/r", "{}", HttpStatusCode.MovedPermanently, location: "https://api.github.com/repositories/1")
+            .On("GET /repositories/1", Repository);
+
+        Assert.Equal("o/r", (await CreatePlatform().GetWorkspaceAsync("old/r", Token))!.Path);
+        Assert.All(_server.Requests, request => Assert.Equal("Bearer secret", request.Authorization));
+    }
+
+    [Fact]
+    public async Task NextPageOnAnotherHost_DoesNotGetCredentials()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On("GET /repos/o/r/issues?state=all&per_page=100", "[]", link: "<https://evil.example/>; rel=\"next\"");
+
+        await Assert.ThrowsAsync<PlatformException>(
+            async () => await workspace.GetWorkItemsAsync(cancellationToken: Token).ToListAsync(Token));
+        Assert.Equal(2, _server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Failure_ReportsStatusAndMessage()
+    {
+        _server.On("GET /repos/o/r", """{"message":"Bad credentials"}""", HttpStatusCode.Unauthorized);
+
+        var exception = await Assert.ThrowsAsync<PlatformException>(() => CreatePlatform().GetWorkspaceAsync("o/r", Token));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, exception.StatusCode);
+        Assert.Contains("Bad credentials", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("o")]
+    [InlineData("o/r/x")]
+    [InlineData("o/..")]
+    public async Task InvalidPath_IsRejected(string path) =>
+        await Assert.ThrowsAsync<ArgumentException>(() => CreatePlatform().GetWorkspaceAsync(path, Token));
+}

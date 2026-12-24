@@ -1,0 +1,161 @@
+using System.Net;
+using System.Text.Json;
+using BoardHub.AzureDevOps;
+using BoardHub.Core;
+
+namespace BoardHub.Tests;
+
+public class AzureDevOpsTests
+{
+    private const string Batch = "POST /org/_apis/wit/workitemsbatch?api-version=7.1";
+    private const string Query = "POST /org/My%20Project/_apis/wit/wiql?$top=200&api-version=7.1";
+    private const string Item1 = "GET /org/My%20Project/_apis/wit/workitems/1?$expand=relations&api-version=7.1";
+    private const string Types = """
+        {"value":[
+          {"name":"Epic","states":[{"name":"New","category":"Proposed"},{"name":"Done","category":"Completed"}]},
+          {"name":"Product Backlog Item","states":[{"name":"Done","category":"InProgress"},{"name":"Won't do","category":"Removed"}]}]}
+        """;
+
+    private readonly StubServer _server = new();
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static string Item(int id, string type = "Epic", string state = "New", string relations = "") => $$"""
+        {"id":{{id}},"fields":{"System.TeamProject":"My Project","System.WorkItemType":"{{type}}","System.State":"{{state}}","System.Title":"t",
+         "System.CreatedBy":{"displayName":"Ann"},"System.CreatedDate":"2026-01-02T03:04:05.67Z","System.Tags":"x; y"},"relations":[{{relations}}]}
+        """;
+
+    private static string Relation(string direction, int id) =>
+        $$"""{"rel":"System.LinkTypes.Hierarchy-{{direction}}","url":"https://dev.azure.com/org/_apis/wit/workItems/{{id}}"}""";
+
+    private static string List(IEnumerable<string> items) => "{\"value\":[" + string.Join(',', items) + "]}";
+
+    private static string Ids(IEnumerable<int> ids) =>
+        "{\"workItems\":[" + string.Join(',', ids.Select(id => "{\"id\":" + id + "}")) + "]}";
+
+    private async Task<IWorkspace> GetWorkspaceAsync()
+    {
+        _server
+            .On("GET /org/_apis/projects/My%20Project?api-version=7.1", """{"name":"My Project"}""")
+            .On("GET /org/My%20Project/_apis/wit/workitemtypes?api-version=7.1", Types);
+        var platform = new AzureDevOpsPlatform(new AzureDevOpsPatAuthentication("secret"), _server.CreateClient);
+        return (await platform.GetWorkspaceAsync("org/My Project", Token))!;
+    }
+
+    private string LastQuery()
+    {
+        using var body = JsonDocument.Parse(_server.Requests.Last(request => request.Request == Query).Body!);
+        return body.RootElement.GetProperty("query").GetString()!;
+    }
+
+    [Fact]
+    public async Task WorkItems_ContinueBelowLastId()
+    {
+        var workspace = await GetWorkspaceAsync();
+        var firstPage = Enumerable.Range(101, 200).Reverse().ToList();
+        _server
+            .On(Query, Ids(firstPage)).On(Batch, List(firstPage.Select(id => Item(id))))
+            .On(Query, Ids([5])).On(Batch, List([Item(5)]));
+
+        var items = await workspace.GetWorkItemsAsync(cancellationToken: Token).ToListAsync(Token);
+
+        Assert.Equal([.. firstPage, 5], items.Select(item => int.Parse(item.Id)));
+        Assert.Contains("[System.Id] < 101 ", LastQuery());
+        Assert.All(_server.Requests, request => Assert.Equal("Basic OnNlY3JldA==", request.Authorization));
+    }
+
+    [Fact]
+    public async Task WorkItems_FilterOnStateCategoryPerType()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On(Query, Ids([3, 2])).On(Batch, List([Item(3, "Product Backlog Item", "Done"), Item(2, "Epic", "Done")]));
+
+        var closed = await workspace.GetWorkItemsAsync(WorkItemState.Closed, Token).ToListAsync(Token);
+
+        Assert.Equal("2", Assert.Single(closed).Id);
+        Assert.Contains("IN ('Done', 'Won''t do')", LastQuery());
+    }
+
+    [Fact]
+    public async Task Hierarchy_KeepsOrderAndOmitsUnreadableItems()
+    {
+        var workspace = await GetWorkspaceAsync();
+        string[] relations = [Relation("Forward", 9), Relation("Forward", 8), Relation("Forward", 7), Relation("Reverse", 4)];
+        _server
+            .On(Item1, Item(1, relations: string.Join(',', relations)))
+            .On(Batch, List([Item(8, "Product Backlog Item"), "null", Item(9)]))
+            .On(Batch, List([Item(4)]));
+
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+        var children = await item.GetChildrenAsync(Token);
+
+        Assert.Equal(["9", "8"], children.Select(child => child.Id));
+        Assert.Equal(WorkItemKind.Story, children[1].Kind);
+        Assert.Equal("4", (await item.GetParentAsync(Token))!.Id);
+        Assert.Equal(["x", "y"], item.Labels);
+        Assert.Equal("Ann", item.Author);
+        Assert.Equal("https://dev.azure.com/org/My%20Project/_workitems/edit/1", item.Url.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task WorkItemDiscussions_FollowContinuationToken()
+    {
+        const string comments = "GET /org/My%20Project/_apis/wit/workItems/1/comments?$top=200&order=asc";
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On(Item1, Item(1))
+            .On($"{comments}&api-version=7.1-preview.4", """{"comments":[{"text":"a","createdDate":"2026-01-01T00:00:00Z"}],"continuationToken":"n="}""")
+            .On($"{comments}&continuationToken=n%3D&api-version=7.1-preview.4", """{"comments":[{"text":"b","createdDate":"2026-01-02T00:00:00Z"}]}""");
+
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+        var discussions = await item.GetDiscussionsAsync(Token);
+
+        Assert.Equal(["a", "b"], discussions.Select(discussion => Assert.Single(discussion.Comments).Content));
+    }
+
+    [Fact]
+    public async Task PullRequests_LoadTruncatedDescriptionsAndThreads()
+    {
+        static string Pull(int descriptionLength) => $$"""
+            {"pullRequestId":6,"title":"p","description":"{{new string('d', descriptionLength)}}","status":"completed","creationDate":"2026-01-01T00:00:00Z",
+             "sourceRefName":"refs/heads/feature/x","targetRefName":"refs/heads/main","repository":{"id":"guid","name":"repo"}
+            }
+            """;
+        const string git = "GET /org/My%20Project/_apis/git";
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On($"{git}/pullrequests?searchCriteria.status=completed&$top=100&$skip=0&api-version=7.1", List([Pull(400)]))
+            .On($"{git}/pullrequests/6?api-version=7.1", Pull(500))
+            .On($"{git}/repositories/guid/pullRequests/6/threads?api-version=7.1", """
+                {"value":[
+                  {"comments":[{"commentType":"system","content":"voted","publishedDate":"2026-01-01T00:00:00Z"}]},
+                  {"status":"fixed","threadContext":{"filePath":"/a.cs","rightFileStart":{"line":3}},
+                   "comments":[{"commentType":"text","content":"fix","publishedDate":"2026-01-01T00:00:00Z"}]}]}
+                """);
+
+        var pull = Assert.Single(await workspace.GetPullRequestsAsync(PullRequestState.Merged, Token).ToListAsync(Token));
+        var discussion = Assert.Single(await pull.GetDiscussionsAsync(Token));
+
+        Assert.Equal(500, pull.Description!.Length);
+        Assert.Equal("feature/x", pull.SourceBranch);
+        Assert.Equal("main", pull.TargetBranch);
+        Assert.Equal(PullRequestState.Merged, pull.State);
+        Assert.True(discussion.IsResolved);
+        Assert.Equal("a.cs", discussion.FilePath);
+        Assert.Equal(3, discussion.Line);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Found, "https://login.example/")]
+    [InlineData(HttpStatusCode.NonAuthoritativeInformation, null)]
+    public async Task SignInPage_IsReportedAsFailure(HttpStatusCode status, string? location)
+    {
+        _server.On("GET /org/_apis/projects/p?api-version=7.1", "<html>", status, location: location, type: "text/html");
+        var platform = new AzureDevOpsPlatform(new AzureDevOpsPatAuthentication("expired"), _server.CreateClient);
+
+        var exception = await Assert.ThrowsAsync<PlatformException>(() => platform.GetWorkspaceAsync("org/p", Token));
+
+        Assert.Contains("credentials", exception.Message);
+        Assert.Single(_server.Requests);
+    }
+}

@@ -1,0 +1,93 @@
+namespace BoardHub.GitHub;
+
+internal sealed class RepositoryDto
+{
+    public string FullName { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    public string HtmlUrl { get; set; } = "";
+}
+
+internal sealed class UserDto
+{
+    public string Login { get; set; } = "";
+}
+
+internal sealed class NamedDto
+{
+    public string Name { get; set; } = "";
+}
+
+internal sealed class BranchDto
+{
+    public string Ref { get; set; } = "";
+}
+
+internal sealed class IssueDto
+{
+    public int Number { get; set; }
+    public string RepositoryUrl { get; set; } = "";
+    public string HtmlUrl { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string? Body { get; set; }
+    public string State { get; set; } = "";
+    public UserDto? User { get; set; }
+    public List<NamedDto> Labels { get; set; } = [];
+    public List<UserDto> Assignees { get; set; } = [];
+    public NamedDto? Type { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public DateTime? ClosedAt { get; set; }
+
+    /// <summary>Only present when the issue is actually a pull request.</summary>
+    public object? PullRequest { get; set; }
+}
+
+internal sealed class PullRequestDto
+{
+    public int Number { get; set; }
+    public string HtmlUrl { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string? Body { get; set; }
+    public string State { get; set; } = "";
+    public bool Draft { get; set; }
+    public UserDto? User { get; set; }
+    public List<NamedDto> Labels { get; set; } = [];
+    public BranchDto Head { get; set; } = new();
+    public BranchDto Base { get; set; } = new();
+    public DateTime CreatedAt { get; set; }
+    public DateTime? ClosedAt { get; set; }
+    public DateTime? MergedAt { get; set; }
+}
+
+internal sealed class CommentDto
+{
+    public UserDto? User { get; set; }
+    public string? Body { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+internal sealed class ReviewDto
+{
+    public UserDto? User { get; set; }
+    public string? Body { get; set; }
+
+    /// <summary>Null while the review is still being written.</summary>
+    public DateTime? SubmittedAt { get; set; }
+}
+
+internal sealed class ReviewCommentDto
+{
+    public long Id { get; set; }
+
+    /// <summary>The first comment of the thread; null for the first comment itself.</summary>
+    public long? InReplyToId { get; set; }
+    public UserDto? User { get; set; }
+    public string? Body { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string Path { get; set; } = "";
+
+    /// <summary>Null when the line is no longer part of the diff.</summary>
+    public int? Line { get; set; }
+    public int? OriginalLine { get; set; }
+}
