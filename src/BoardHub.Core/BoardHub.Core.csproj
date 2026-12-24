@@ -11,6 +11,7 @@
   <ItemGroup>
     <!-- Defines IAsyncEnumerable, which is part of the public API, so consumers must get it too. -->
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
+    <PackageReference Include="Microsoft.Bcl.TimeProvider" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="System.Text.Json" />
   </ItemGroup>

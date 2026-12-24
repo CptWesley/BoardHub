@@ -19,22 +19,16 @@ public class DeviceFlowTests
 
     private readonly StubServer _server = new();
     private readonly List<DeviceCodePrompt> _prompts = [];
-    private readonly List<double> _delays = [];
+    private readonly StubTimeProvider _time = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private GitHubDeviceFlowAuthentication CreateGitHub() => new("client", PromptAsync, "repo", _server.CreateClient, DelayAsync);
+    private GitHubDeviceFlowAuthentication CreateGitHub() => new("client", PromptAsync, "repo", _server.CreateClient, _time);
 
     private Task PromptAsync(DeviceCodePrompt prompt, CancellationToken cancellationToken)
     {
         _prompts.Add(prompt);
         return Task.CompletedTask;
-    }
-
-    private async Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
-    {
-        _delays.Add(delay.TotalSeconds);
-        await Task.Yield();
     }
 
     private static async Task<string?> AuthenticateAsync(IGitHubAuthentication authentication)
@@ -57,7 +51,7 @@ public class DeviceFlowTests
         var headers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => AuthenticateAsync(authentication)));
 
         Assert.All(headers, header => Assert.Equal("Bearer a", header));
-        Assert.Equal([5, 5, 10], _delays);
+        Assert.Equal([5, 5, 10], _time.Delays);
         var prompt = Assert.Single(_prompts);
         Assert.Equal("WDJB-MJHT", prompt.UserCode);
         Assert.Equal("https://github.com/login/device", prompt.VerificationUri.AbsoluteUri);
@@ -85,6 +79,23 @@ public class DeviceFlowTests
         Assert.Single(_prompts);
         Assert.Contains("refresh_token=r1", _server.Requests[2].Body);
         Assert.Contains("refresh_token=r2", _server.Requests[3].Body);
+    }
+
+    [Fact]
+    public async Task Token_IsRefreshedFiveMinutesBeforeItExpires()
+    {
+        _server
+            .On(GitHubCode, Code)
+            .On(GitHubToken, """{"access_token":"a","expires_in":3600,"refresh_token":"r"}""")
+            .On(GitHubToken, """{"access_token":"b"}""");
+        var authentication = CreateGitHub();
+        await AuthenticateAsync(authentication);
+
+        _time.Now += TimeSpan.FromSeconds(3299);
+        Assert.Equal("Bearer a", await AuthenticateAsync(authentication));
+
+        _time.Now += TimeSpan.FromSeconds(1);
+        Assert.Equal("Bearer b", await AuthenticateAsync(authentication));
     }
 
     [Fact]
@@ -148,7 +159,7 @@ public class DeviceFlowTests
             .On(EntraToken, """{"access_token":"a","token_type":"Bearer","expires_in":3599,"refresh_token":"r"}""")
             .On("GET /org/_apis/projects/p?api-version=7.1", """{"name":"p"}""");
         var platform = new AzureDevOpsPlatform(
-            new AzureDevOpsDeviceFlowAuthentication("client", PromptAsync, "contoso.com", _server.CreateClient, DelayAsync),
+            new AzureDevOpsDeviceFlowAuthentication("client", PromptAsync, "contoso.com", _server.CreateClient, _time),
             _server.CreateClient);
         Assert.Empty(_server.Requests);
 
@@ -159,5 +170,21 @@ public class DeviceFlowTests
             "client_id=client&scope=499b84ac-1321-427f-aa17-267ca6975798%2F.default+offline_access",
             _server.Requests[0].Body);
         Assert.Equal("Bearer a", _server.Requests[^1].Authorization);
+    }
+
+    /// <summary>A clock that only moves when a test says so. Waits are recorded and end right away.</summary>
+    private sealed class StubTimeProvider : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 01, 01, 00, 00, 00, TimeSpan.Zero);
+
+        public List<double> Delays { get; } = [];
+
+        public override DateTimeOffset GetUtcNow() => Now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Delays.Add(dueTime.TotalSeconds);
+            return base.CreateTimer(callback, state, TimeSpan.Zero, period);
+        }
     }
 }

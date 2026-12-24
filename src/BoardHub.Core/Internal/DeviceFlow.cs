@@ -13,7 +13,7 @@ namespace BoardHub.Core.Internal;
 /// <param name="scope">The space-separated scopes to request.</param>
 /// <param name="prompt">Shows the code to the user.</param>
 /// <param name="createClient">Creates a client for a single request.</param>
-/// <param name="delay">Waits between polls.</param>
+/// <param name="timeProvider">Tells when tokens expire and waits between polls.</param>
 internal sealed class DeviceFlow(
     Uri deviceCodeEndpoint,
     Uri tokenEndpoint,
@@ -21,7 +21,7 @@ internal sealed class DeviceFlow(
     string scope,
     Func<DeviceCodePrompt, CancellationToken, Task> prompt,
     Func<HttpClient> createClient,
-    Func<TimeSpan, CancellationToken, Task> delay)
+    TimeProvider timeProvider)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private static readonly TimeSpan ExpiryMargin = TimeSpan.FromMinutes(5);
@@ -36,14 +36,14 @@ internal sealed class DeviceFlow(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_header is null || DateTimeOffset.UtcNow >= _refreshAt)
+            if (_header is null || timeProvider.GetUtcNow() >= _refreshAt)
             {
                 var token = await RefreshAsync().ConfigureAwait(false)
                     ?? await SignInAsync(cancellationToken).ConfigureAwait(false);
                 _header = new AuthenticationHeaderValue("Bearer", token.AccessToken);
                 _refreshToken = token.RefreshToken ?? _refreshToken;
                 _refreshAt = token.ExpiresIn is { } seconds
-                    ? DateTimeOffset.UtcNow.AddSeconds(seconds) - ExpiryMargin
+                    ? timeProvider.GetUtcNow().AddSeconds(seconds) - ExpiryMargin
                     : DateTimeOffset.MaxValue;
             }
 
@@ -90,7 +90,7 @@ internal sealed class DeviceFlow(
             throw Rejected(code);
 
         await prompt(
-            new DeviceCodePrompt(code.UserCode, new Uri(code.VerificationUri), DateTimeOffset.UtcNow.AddSeconds(code.ExpiresIn)),
+            new DeviceCodePrompt(code.UserCode, new Uri(code.VerificationUri), timeProvider.GetUtcNow().AddSeconds(code.ExpiresIn)),
             cancellationToken).ConfigureAwait(false);
 
         var tokenForm = new Dictionary<string, string>
@@ -104,7 +104,7 @@ internal sealed class DeviceFlow(
         var interval = TimeSpan.FromSeconds(code.Interval);
         while (true)
         {
-            await delay(interval, cancellationToken).ConfigureAwait(false);
+            await timeProvider.Delay(interval, cancellationToken).ConfigureAwait(false);
             var token = await PostAsync<TokenDto>(tokenEndpoint, tokenForm, cancellationToken).ConfigureAwait(false);
 
             switch (token.Error)

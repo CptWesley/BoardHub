@@ -21,7 +21,7 @@ public sealed class GitHubDeviceFlowAuthentication : IGitHubAuthentication
     /// </param>
     public GitHubDeviceFlowAuthentication(
         string clientId, Func<DeviceCodePrompt, CancellationToken, Task> prompt, string scope = "repo")
-        : this(clientId, prompt, scope, SharedHttpClientFactory.CreateClient, Task.Delay)
+        : this(clientId, prompt, scope, SharedHttpClientFactory.CreateClient, TimeProvider.System)
     {
     }
 
@@ -30,7 +30,7 @@ public sealed class GitHubDeviceFlowAuthentication : IGitHubAuthentication
         Func<DeviceCodePrompt, CancellationToken, Task> prompt,
         string scope,
         Func<HttpClient> createClient,
-        Func<TimeSpan, CancellationToken, Task> delay)
+        TimeProvider timeProvider)
     {
         if (string.IsNullOrWhiteSpace(clientId))
             throw new ArgumentException("The client ID is empty.", nameof(clientId));
@@ -42,7 +42,7 @@ public sealed class GitHubDeviceFlowAuthentication : IGitHubAuthentication
             scope ?? throw new ArgumentNullException(nameof(scope)),
             prompt ?? throw new ArgumentNullException(nameof(prompt)),
             createClient,
-            delay);
+            timeProvider);
     }
 
     public Task AuthenticateAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
