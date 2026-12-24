@@ -1,0 +1,31 @@
+<Project>
+
+  <Import Project="common.props" />
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <CollectCoverage>true</CollectCoverage>
+    <CoverletOutputFormat>cobertura</CoverletOutputFormat>
+    <CoverletOutput>/testresults/$(AssemblyName).cobertura.xml</CoverletOutput>
+    <Include>[BoardHub*]*</Include>
+    <Exclude>[*.Tests?]*</Exclude>
+  </PropertyGroup>
+
+  <ItemGroup Label="Test helpers">
+    <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="AwesomeAssertions.Json" />
+    <PackageReference Include="Moq" />
+  </ItemGroup>
+
+  <ItemGroup Label="Test core">
+    <PackageReference PrivateAssets="all" Include="coverlet.msbuild" />
+    <PackageReference PrivateAssets="all" Include="Microsoft.NET.Test.Sdk" />
+  </ItemGroup>
+
+  <ItemGroup Label="Analyzers">
+    <PackageReference PrivateAssets="all" Include="AwesomeAssertions.Analyzers" />
+    <PackageReference PrivateAssets="all" Include="MongoDB.Analyzer" />
+    <PackageReference PrivateAssets="all" Include="Moq.Analyzers" />
+  </ItemGroup>
+
+</Project>

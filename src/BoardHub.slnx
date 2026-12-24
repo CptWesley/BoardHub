@@ -1,7 +1,8 @@
 <Solution>
+  <Project Path=".net.csproj" />
   <Project Path="BoardHub.AzureDevOps/BoardHub.AzureDevOps.csproj" />
   <Project Path="BoardHub.Tests/BoardHub.Tests.csproj" />
-  <Project Path="BoardHub.Core/BoardHub.Core.csproj" Id="0e1e659b-d00c-41d4-95a9-5fb54e5faa17" />
-  <Project Path="BoardHub.GitHub/BoardHub.GitHub.csproj" Id="00d28fc0-cd7c-4866-a27f-51541f8c1b5d" />
+  <Project Path="BoardHub.Core/BoardHub.Core.csproj" />
+  <Project Path="BoardHub.GitHub/BoardHub.GitHub.csproj" />
   <Project Path="BoardHub/BoardHub.csproj" />
 </Solution>

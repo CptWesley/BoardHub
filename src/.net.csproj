@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  
+  <ItemGroup>
+    <None Include="pack/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="props/*.props" />
+    <AdditionalFiles Include="*.js" />
+    <AdditionalFiles Include="*.json" />
+    <AdditionalFiles Include="*.dic" />
+    <!-- Used as cache for code Analysis not to analyze -->
+    <AdditionalFiles Remove="packages/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DotNetProjectFile.Analyzers"  PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

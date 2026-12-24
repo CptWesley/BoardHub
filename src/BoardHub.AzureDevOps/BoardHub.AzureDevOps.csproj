@@ -1,18 +1,17 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
-	<PropertyGroup>
-		<TargetFramework>netstandard2.0</TargetFramework>
-		<LangVersion>15.0</LangVersion>
-		<ImplicitUsings>enable</ImplicitUsings>
-		<Nullable>enable</Nullable>
-	</PropertyGroup>
+  <Import Project="../props/common.props" />
 
-	<ItemGroup>
-		<ProjectReference Include="..\BoardHub.Core\BoardHub.Core.csproj" />
-	</ItemGroup>
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+  </PropertyGroup>
 
-	<ItemGroup>
-		<InternalsVisibleTo Include="BoardHub.Tests" />
-	</ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BoardHub.Core/BoardHub.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BoardHub.Tests" />
+  </ItemGroup>
 
 </Project>

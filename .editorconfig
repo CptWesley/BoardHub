@@ -1,0 +1,33 @@
+root = true
+
+[*]
+end_of_line = crlf
+insert_final_newline = true
+charset = utf-8
+
+# Code files
+[*.{cs,cshtml,ts}]
+indent_style = space
+indent_size = 4
+
+# Project files
+[*.{csproj,json,props}]
+indent_style = space
+indent_size = 2
+
+# Roslyn Analyzers
+[*.cs]
+dotnet_sort_system_directives_first = false
+csharp_space_after_cast = false
+
+csharp_style_expression_bodied_constructors = true
+csharp_style_expression_bodied_methods = true
+csharp_style_expression_bodied_operators = true
+csharp_style_expression_bodied_properties = true
+csharp_style_expression_bodied_indexers = true
+csharp_style_expression_bodied_accessors = true
+
+resharper_csharp_space_within_single_line_array_initializer_braces = true
+
+vsspell_section_id = main
+vsspell_ignored_words_main = File:dictionary.dic
