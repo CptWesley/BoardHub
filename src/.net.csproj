@@ -12,6 +12,7 @@
   <ItemGroup>
     <AdditionalFiles Include="$(SolutionDir)/**/*.props" />
     <AdditionalFiles Include="$(SolutionDir)/**/*.ini" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.slnx" />
     <AdditionalFiles Include="$(SolutionDir)/**/*.csproj" />
     <AdditionalFiles Include="$(SolutionDir)/**/*.globalconfig" />
     <AdditionalFiles Include="$(SolutionDir)/**/*.editorconfig" />

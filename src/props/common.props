@@ -37,6 +37,7 @@
   <ItemGroup>
     <AdditionalFiles Include="$(SolutionDir)/**/*.props" Visible="false" />
     <AdditionalFiles Include="$(SolutionDir)/**/*.ini" Visible="false" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.slnx" Visible="false" />
     <AdditionalFiles Include="$(SolutionDir)/**/*.csproj" Visible="false" />
     <AdditionalFiles Include="$(SolutionDir)/**/*.globalconfig" Visible="false" />
     <AdditionalFiles Include="$(SolutionDir)/**/*.editorconfig" Visible="false" />
