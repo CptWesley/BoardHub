@@ -52,20 +52,46 @@ public class AzureDevOpsTests
         return body.RootElement.GetProperty("query").GetString()!;
     }
 
+    /// <summary>How many work items each request for a batch asked for.</summary>
+    private List<int> BatchSizes() =>
+    [
+        .. _server.Requests.Where(request => request.Request == Batch).Select(request =>
+        {
+            using var body = JsonDocument.Parse(request.Body!);
+            return body.RootElement.GetProperty("ids").GetArrayLength();
+        }),
+    ];
+
     [Fact]
     public async Task WorkItems_ContinueBelowLastId()
     {
         var workspace = await GetWorkspaceAsync();
         var firstPage = Enumerable.Range(101, 200).Reverse().ToList();
-        _server
-            .On(Query, Ids(firstPage)).On(Batch, List(firstPage.Select(id => Item(id))))
-            .On(Query, Ids([5])).On(Batch, List([Item(5)]));
+        var secondPage = Enumerable.Range(1, 100).Reverse().ToList();
+        _server.On(Query, Ids(firstPage)).On(Query, Ids(secondPage));
+        for (var batch = 0; batch < 5; batch++)
+            _server.On(Batch, List(firstPage.Select(id => Item(id))));
+        _server.On(Batch, List(secondPage.Select(id => Item(id))));
 
         var items = await workspace.GetWorkItemsAsync(cancellationToken: Token).ToListAsync(Token);
 
-        Assert.Equal([.. firstPage, 5], items.Select(item => int.Parse(item.Id)));
+        Assert.Equal([.. firstPage, .. secondPage], items.Select(item => int.Parse(item.Id)));
+        Assert.Equal([10, 20, 40, 80, 50, 100], BatchSizes());
         Assert.Contains("[System.Id] < 101 ", LastQuery());
         Assert.All(_server.Requests, request => Assert.Equal("Basic OnNlY3JldA==", request.Authorization));
+    }
+
+    [Fact]
+    public async Task Search_OnlyLoadsAFewItemsForTheFirstResults()
+    {
+        var workspace = await GetWorkspaceAsync();
+        var ids = Enumerable.Range(1, 200).Reverse().ToList();
+        _server.On(Query, Ids(ids)).On(Batch, List(ids.Select(id => Item(id))));
+
+        var found = await workspace.SearchWorkItemsAsync("word", cancellationToken: Token).Take(10).ToListAsync(Token);
+
+        Assert.Equal(ids.Take(10), found.Select(item => int.Parse(item.Id)));
+        Assert.Equal([10], BatchSizes());
     }
 
     [Fact]
