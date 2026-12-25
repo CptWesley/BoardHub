@@ -10,7 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AdditionalFiles Include="props/*.props" />
+    <AdditionalFiles Include="**/*.props" />
     <AdditionalFiles Include="*.js" />
     <AdditionalFiles Include="*.json" />
     <AdditionalFiles Include="*.dic" />
