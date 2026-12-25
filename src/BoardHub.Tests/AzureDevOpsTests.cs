@@ -484,6 +484,36 @@ public class AzureDevOpsTests
     }
 
     [Theory]
+    [InlineData("https://devops.example/tfs")]
+    [InlineData("https://devops.example/tfs/")]
+    public async Task Server_CanLiveBelowAPath(string address)
+    {
+        const string collection = "/tfs/DefaultCollection";
+        var parent = Link("System.LinkTypes.Hierarchy-Reverse", $"https://devops.example{collection}/_apis/wit/workItems/4");
+        _server
+            .On($"GET {collection}/_apis/projects/My%20Project?api-version=7.1", """{"name":"My Project"}""")
+            .On($"GET {collection}/My%20Project/_apis/wit/workitems/1?$expand=relations&api-version=7.1", Item(1, relations: parent))
+            .On($"GET {collection}/My%20Project/_apis/wit/workitemtypes?api-version=7.1", Types)
+            .On($"POST {collection}/_apis/wit/workitemsbatch?api-version=7.1", List([Item(4)]));
+        var platform = new AzureDevOpsPlatform(new() { BaseAddress = new Uri(address) }, _server.CreateClient);
+
+        var workspace = (await platform.GetWorkspaceAsync("DefaultCollection/My Project", Token))!;
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+
+        Assert.Equal("DefaultCollection/My Project", workspace.Path);
+        Assert.Equal("https://devops.example/tfs/DefaultCollection/My%20Project", workspace.Url.AbsoluteUri);
+        Assert.Equal("https://devops.example/tfs/DefaultCollection/My%20Project/_workitems/edit/1", item.Url.AbsoluteUri);
+        Assert.Equal("4", (await item.GetParentAsync(Token))!.Id);
+    }
+
+    [Fact]
+    public void InvalidAddress_IsRejected()
+    {
+        Assert.Throws<ArgumentException>(() => new AzureDevOpsPlatform(new() { BaseAddress = new Uri("ftp://devops.example") }));
+        Assert.Throws<ArgumentException>(() => new AzureDevOpsPlatform(new() { BaseAddress = new Uri("devops.example", UriKind.Relative) }));
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.Found,"https://login.example/")]
     [InlineData(HttpStatusCode.NonAuthoritativeInformation, null)]
     public async Task SignInPage_IsReportedAsFailure(HttpStatusCode status, string? location)

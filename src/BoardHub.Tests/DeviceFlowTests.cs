@@ -24,7 +24,8 @@ public class DeviceFlowTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private GitHubDeviceFlowAuthentication CreateGitHub() => new("client", PromptAsync, "repo", _server.CreateClient);
+    private GitHubDeviceFlowAuthentication CreateGitHub(Uri? address = null) =>
+        new("client", PromptAsync, "repo", address, _server.CreateClient);
 
     private Task PromptAsync(DeviceCodePrompt prompt, CancellationToken cancellationToken)
     {
@@ -194,6 +195,23 @@ public class DeviceFlowTests
 
         Assert.Equal([5], _time.Delays);
         Assert.Equal(_time.Now.AddSeconds(900), Assert.Single(_prompts).ExpiresAt);
+    }
+
+    [Fact]
+    public async Task GitHub_SignsInToTheServerOfThePlatform()
+    {
+        var address = new Uri("https://github.example");
+        _server
+            .On(GitHubCode, Code)
+            .On(GitHubToken, """{"access_token":"a"}""")
+            .On("GET /api/v3/repos/o/r", """{"full_name":"o/r","html_url":"https://github.example/o/r"}""");
+        var platform = new GitHubPlatform(
+            new() { BaseAddress = address, Authentication = CreateGitHub(address), TimeProvider = _time }, _server.CreateClient);
+
+        Assert.NotNull(await platform.GetWorkspaceAsync("o/r", Token));
+
+        Assert.All(_server.Hosts, host => Assert.Equal("github.example", host));
+        Assert.Equal("Bearer a", _server.Requests.Last().Authorization);
     }
 
     [Fact]

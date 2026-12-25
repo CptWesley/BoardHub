@@ -4,6 +4,15 @@ namespace BoardHub.Core.Internal;
 
 internal static class Parsing
 {
+    /// <summary>
+    /// Checks the address of an instance, which can live below a path of its host, and makes it end with a slash, so that
+    /// others can be resolved against it.
+    /// </summary>
+    public static Uri BaseAddress(Uri address, string parameterName) =>
+        address.IsAbsoluteUri && (address.Scheme == Uri.UriSchemeHttps || address.Scheme == Uri.UriSchemeHttp)
+            ? new Uri(address.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/")
+            : throw new ArgumentException($"'{address}' is not an absolute HTTP address.", parameterName);
+
     /// <summary>Splits a two-part workspace path, rejecting parts that would change the meaning of a request URL.</summary>
     public static (string First, string Second) WorkspacePath(string path, string format)
     {

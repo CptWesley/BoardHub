@@ -19,9 +19,14 @@ public sealed class GitHubDeviceFlowAuthentication : IGitHubAuthentication
     /// The space-separated scopes an OAuth app requests. The default covers private repositories, for which GitHub has no
     /// read-only scope; empty only reaches public ones. GitHub Apps have permissions instead, which can be read-only.
     /// </param>
+    /// <param name="baseAddress">
+    /// The address of the GitHub Enterprise Server to sign in to, which must be the one the platform reads from; null for
+    /// github.com.
+    /// </param>
+    /// <exception cref="ArgumentException">The client ID is empty, or the address is not an absolute HTTP address.</exception>
     public GitHubDeviceFlowAuthentication(
-        string clientId, Func<DeviceCodePrompt, CancellationToken, Task> prompt, string scope = "repo")
-        : this(clientId, prompt, scope, SharedHttpClientFactory.CreateClient)
+        string clientId, Func<DeviceCodePrompt, CancellationToken, Task> prompt, string scope = "repo", Uri? baseAddress = null)
+        : this(clientId, prompt, scope, baseAddress, SharedHttpClientFactory.CreateClient)
     {
     }
 
@@ -29,14 +34,16 @@ public sealed class GitHubDeviceFlowAuthentication : IGitHubAuthentication
         string clientId,
         Func<DeviceCodePrompt, CancellationToken, Task> prompt,
         string scope,
+        Uri? baseAddress,
         Func<HttpClient> createClient)
     {
         if (string.IsNullOrWhiteSpace(clientId))
             throw new ArgumentException("The client ID is empty.", nameof(clientId));
 
+        var root = GitHubAddress.Normalize(baseAddress, nameof(baseAddress));
         _flow = new DeviceFlow(
-            new Uri("https://github.com/login/device/code"),
-            new Uri("https://github.com/login/oauth/access_token"),
+            new Uri(root, "login/device/code"),
+            new Uri(root, "login/oauth/access_token"),
             clientId,
             scope ?? throw new ArgumentNullException(nameof(scope)),
             prompt ?? throw new ArgumentNullException(nameof(prompt)),

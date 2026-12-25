@@ -7,6 +7,9 @@ namespace BoardHub.GitHub;
 /// <summary>Options for a <see cref="GitHubPlatform"/>. They are read once, when the platform is created.</summary>
 public sealed class GitHubPlatformOptions
 {
+    /// <summary>The address of a GitHub Enterprise Server, such as "https://github.example.com"; null for github.com.</summary>
+    public Uri? BaseAddress { get; set; }
+
     /// <summary>
     /// Authenticates the requests; null for anonymous access, which only reaches public repositories and has a low rate limit.
     /// </summary>

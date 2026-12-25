@@ -7,12 +7,20 @@ namespace BoardHub.GitHub;
 
 internal sealed class GitHubWorkItem(WebApiClient api, IssueDto issue) : IWorkItem
 {
-    private const string RepositoryUrlPrefix = "https://api.github.com/repos/";
+    private const string RepositoryUrlSeparator = "/repos/";
+
+    /// <summary>
+    /// Whether the REST API has the parent and children of an issue. Only that of github.com does, where it is the better
+    /// choice: unlike GraphQL, it allows anonymous access.
+    /// </summary>
+    private readonly bool _hasRestHierarchy = issue.RepositoryUrl.StartsWith("https://api.github.com/", StringComparison.Ordinal);
 
     public string Id { get; } = issue.Number.ToString(CultureInfo.InvariantCulture);
 
-    // Parents and children can live in another repository, so this can't come from the workspace.
-    public string WorkspacePath { get; } = issue.RepositoryUrl.Substring(RepositoryUrlPrefix.Length);
+    // Parents and children can live in another repository, so this can't come from the workspace. The address is
+    // "https://api.github.com/repos/owner/repository", or "https://host/api/v3/repos/owner/repository" on a server.
+    public string WorkspacePath { get; } = issue.RepositoryUrl.Substring(
+        issue.RepositoryUrl.IndexOf(RepositoryUrlSeparator, StringComparison.Ordinal) + RepositoryUrlSeparator.Length);
 
     public string Title => issue.Title;
 
@@ -52,12 +60,32 @@ internal sealed class GitHubWorkItem(WebApiClient api, IssueDto issue) : IWorkIt
 
     public async Task<IWorkItem?> GetParentAsync(CancellationToken cancellationToken = default)
     {
-        var parent = await api.FindAsync<IssueDto>($"{ApiPath}/parent", cancellationToken).ConfigureAwait(false);
+        var path = $"{ApiPath}/parent";
+        if (!_hasRestHierarchy)
+        {
+            var links = await GitHubLinks.GetParentAsync(api, WorkspacePath, issue.Number, cancellationToken).ConfigureAwait(false);
+            if (links.Count == 0)
+                return null;
+
+            path = IssuePath(links[0]);
+        }
+
+        var parent = await api.FindAsync<IssueDto>(path, cancellationToken).ConfigureAwait(false);
         return parent is null ? null : new GitHubWorkItem(api, parent);
     }
 
     public async IAsyncEnumerable<IWorkItem> GetChildrenAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        if (!_hasRestHierarchy)
+        {
+            var links = await GitHubLinks.GetSubIssuesAsync(api, WorkspacePath, issue.Number, cancellationToken).ConfigureAwait(false);
+            var issues = await Task.WhenAll(
+                links.Select(link => api.FindAsync<IssueDto>(IssuePath(link), cancellationToken))).ConfigureAwait(false);
+            foreach (var child in issues.OfType<IssueDto>())
+                yield return new GitHubWorkItem(api, child);
+            yield break;
+        }
+
         var children = api.GetPagedAsync<IssueDto>($"{ApiPath}/sub_issues?per_page=100", cancellationToken);
         await foreach (var child in children.ConfigureAwait(false))
             yield return new GitHubWorkItem(api, child);
@@ -94,4 +122,6 @@ internal sealed class GitHubWorkItem(WebApiClient api, IssueDto issue) : IWorkIt
         await foreach (var comment in comments.ConfigureAwait(false))
             yield return GitHubMapping.Discussion(comment);
     }
+
+    private static string IssuePath(LinkDto link) => $"repos/{link.Repository.NameWithOwner}/issues/{link.Number}";
 }

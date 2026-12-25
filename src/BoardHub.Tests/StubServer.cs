@@ -10,6 +10,9 @@ internal sealed class StubServer : HttpMessageHandler
 
     public List<(string Request, string? Authorization, string? Body)> Requests { get; } = [];
 
+    /// <summary>The host of every request.</summary>
+    public List<string> Hosts { get; } = [];
+
     /// <summary>Queues a response; a request fails the test when nothing is queued for it.</summary>
     public StubServer On(
         string request,
@@ -40,6 +43,7 @@ internal sealed class StubServer : HttpMessageHandler
         lock (_responses)
         {
             Requests.Add((key, request.Headers.Authorization?.ToString(), body));
+            Hosts.Add(request.RequestUri.Host);
             return _responses.TryGetValue(key, out var queue) && queue.Count > 0
                 ? queue.Dequeue()
                 : throw new InvalidOperationException($"Unexpected request: {key}");

@@ -7,6 +7,12 @@ namespace BoardHub.AzureDevOps;
 /// <summary>Options for an <see cref="AzureDevOpsPlatform"/>. They are read once, when the platform is created.</summary>
 public sealed class AzureDevOpsPlatformOptions
 {
+    /// <summary>
+    /// The address of an Azure DevOps Server without the collection, such as "https://devops.example.com" or
+    /// "https://devops.example.com/tfs"; null for dev.azure.com.
+    /// </summary>
+    public Uri? BaseAddress { get; set; }
+
     /// <summary>Authenticates the requests; null for anonymous access, which only reaches public projects.</summary>
     public IAzureDevOpsAuthentication? Authentication { get; set; }
 
