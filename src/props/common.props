@@ -35,7 +35,18 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AdditionalFiles Include="$(SolutionDir)/**/*.props" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.props" Visible="false" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.ini" Visible="false" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.csproj" Visible="false" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.globalconfig" Visible="false" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.editorconfig" Visible="false" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.config" Visible="false" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.json" Visible="false" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.dic" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Remove="$(SolutionDir)/**/obj/**" />
   </ItemGroup>
 
   <ItemGroup Label="Analyzer configuration">
