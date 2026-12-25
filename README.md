@@ -116,6 +116,9 @@ The first request shows the code and waits until the user has signed in. Tokens 
 vendor supports it; once that is no longer possible, the next request shows a new code. Tokens are only kept in memory, so
 users sign in again after a restart.
 
+Set the `TimeProvider` option of the platform to replace the system clock that decides when tokens are renewed and how long to
+wait between checks whether the user is done, for example in tests.
+
 The client ID comes from an app you register once with the vendor. No client secret is needed.
 
 - **GitHub**: a GitHub App (recommended) or OAuth app, with *Enable Device Flow* checked. Give a GitHub App read-only access

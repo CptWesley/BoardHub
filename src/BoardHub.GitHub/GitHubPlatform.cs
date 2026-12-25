@@ -21,6 +21,7 @@ public sealed class GitHubPlatform : IPlatform
     internal GitHubPlatform(GitHubPlatformOptions? options, Func<HttpClient> createClient)
     {
         var authentication = options?.Authentication;
+        var timeProvider = options?.TimeProvider ?? TimeProvider.System;
         _api = new WebApiClient(
             new Uri("https://api.github.com/"), JsonOptions, PrepareRequestAsync, createClient, options?.Cache);
 
@@ -28,7 +29,12 @@ public sealed class GitHubPlatform : IPlatform
         {
             request.Headers.UserAgent.ParseAdd("BoardHub");
             request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
-            return authentication?.AuthenticateAsync(request, cancellationToken) ?? Task.CompletedTask;
+            return authentication switch
+            {
+                null => Task.CompletedTask,
+                GitHubDeviceFlowAuthentication deviceFlow => deviceFlow.AuthenticateAsync(request, timeProvider, cancellationToken),
+                _ => authentication.AuthenticateAsync(request, cancellationToken),
+            };
         }
     }
 

@@ -23,7 +23,7 @@ public class DeviceFlowTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private GitHubDeviceFlowAuthentication CreateGitHub() => new("client", PromptAsync, "repo", _server.CreateClient, _time);
+    private GitHubDeviceFlowAuthentication CreateGitHub() => new("client", PromptAsync, "repo", _server.CreateClient);
 
     private Task PromptAsync(DeviceCodePrompt prompt, CancellationToken cancellationToken)
     {
@@ -31,10 +31,10 @@ public class DeviceFlowTests
         return Task.CompletedTask;
     }
 
-    private static async Task<string?> AuthenticateAsync(IGitHubAuthentication authentication)
+    private async Task<string?> AuthenticateAsync(GitHubDeviceFlowAuthentication authentication)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/");
-        await authentication.AuthenticateAsync(request, Token);
+        await authentication.AuthenticateAsync(request, _time, Token);
         return request.Headers.Authorization?.ToString();
     }
 
@@ -162,7 +162,8 @@ public class DeviceFlowTests
             new()
             {
                 Authentication = new AzureDevOpsDeviceFlowAuthentication(
-                    "client", PromptAsync, "contoso.com", _server.CreateClient, _time),
+                    "client", PromptAsync, "contoso.com", _server.CreateClient),
+                TimeProvider = _time,
             },
             _server.CreateClient);
         Assert.Empty(_server.Requests);
@@ -174,6 +175,24 @@ public class DeviceFlowTests
             "client_id=client&scope=499b84ac-1321-427f-aa17-267ca6975798%2F.default+offline_access",
             _server.Requests[0].Body);
         Assert.Equal("Bearer a", _server.Requests.Last().Authorization);
+        Assert.Equal([5, 5], _time.Delays);
+        Assert.Equal(_time.Now.AddSeconds(900), _prompts[0].ExpiresAt);
+    }
+
+    [Fact]
+    public async Task GitHub_SignsInWithTheClockOfThePlatform()
+    {
+        _server
+            .On(GitHubCode, Code)
+            .On(GitHubToken, """{"access_token":"a"}""")
+            .On("GET /repos/o/r", """{"full_name":"o/r","html_url":"https://github.com/o/r"}""");
+        var platform = new GitHubPlatform(
+            new() { Authentication = CreateGitHub(), TimeProvider = _time }, _server.CreateClient);
+
+        Assert.NotNull(await platform.GetWorkspaceAsync("o/r", Token));
+
+        Assert.Equal([5], _time.Delays);
+        Assert.Equal(_time.Now.AddSeconds(900), Assert.Single(_prompts).ExpiresAt);
     }
 
     /// <summary>A clock that only moves when a test says so. Waits are recorded and end right away.</summary>

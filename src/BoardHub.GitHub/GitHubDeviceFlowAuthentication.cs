@@ -21,7 +21,7 @@ public sealed class GitHubDeviceFlowAuthentication : IGitHubAuthentication
     /// </param>
     public GitHubDeviceFlowAuthentication(
         string clientId, Func<DeviceCodePrompt, CancellationToken, Task> prompt, string scope = "repo")
-        : this(clientId, prompt, scope, SharedHttpClientFactory.CreateClient, TimeProvider.System)
+        : this(clientId, prompt, scope, SharedHttpClientFactory.CreateClient)
     {
     }
 
@@ -29,8 +29,7 @@ public sealed class GitHubDeviceFlowAuthentication : IGitHubAuthentication
         string clientId,
         Func<DeviceCodePrompt, CancellationToken, Task> prompt,
         string scope,
-        Func<HttpClient> createClient,
-        TimeProvider timeProvider)
+        Func<HttpClient> createClient)
     {
         if (string.IsNullOrWhiteSpace(clientId))
             throw new ArgumentException("The client ID is empty.", nameof(clientId));
@@ -41,11 +40,14 @@ public sealed class GitHubDeviceFlowAuthentication : IGitHubAuthentication
             clientId,
             scope ?? throw new ArgumentNullException(nameof(scope)),
             prompt ?? throw new ArgumentNullException(nameof(prompt)),
-            createClient,
-            timeProvider);
+            createClient);
     }
 
     /// <inheritdoc/>
     public Task AuthenticateAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        _flow.AuthenticateAsync(request, cancellationToken);
+        AuthenticateAsync(request, TimeProvider.System, cancellationToken);
+
+    /// <summary>Lets a platform supply its own clock, as this instance can be shared between platforms.</summary>
+    internal Task AuthenticateAsync(HttpRequestMessage request, TimeProvider timeProvider, CancellationToken cancellationToken) =>
+        _flow.AuthenticateAsync(request, timeProvider, cancellationToken);
 }

@@ -21,11 +21,17 @@ public sealed class AzureDevOpsPlatform : IPlatform
     internal AzureDevOpsPlatform(AzureDevOpsPlatformOptions? options, Func<HttpClient> createClient)
     {
         var authentication = options?.Authentication;
+        var timeProvider = options?.TimeProvider ?? TimeProvider.System;
         _api = new WebApiClient(
             new Uri("https://dev.azure.com/"), JsonOptions, PrepareRequestAsync, createClient, options?.Cache);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            authentication?.AuthenticateAsync(request, cancellationToken) ?? Task.CompletedTask;
+            authentication switch
+            {
+                null => Task.CompletedTask,
+                AzureDevOpsDeviceFlowAuthentication deviceFlow => deviceFlow.AuthenticateAsync(request, timeProvider, cancellationToken),
+                _ => authentication.AuthenticateAsync(request, cancellationToken),
+            };
     }
 
     /// <inheritdoc/>

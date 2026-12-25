@@ -14,4 +14,7 @@ public sealed class GitHubPlatformOptions
 
     /// <summary>Keeps responses to avoid repeated requests; null to send every request.</summary>
     public IPlatformRequestCache? Cache { get; set; }
+
+    /// <summary>Tells the time and waits, which signing in with a device code needs; null for the system clock.</summary>
+    public TimeProvider? TimeProvider { get; set; }
 }
