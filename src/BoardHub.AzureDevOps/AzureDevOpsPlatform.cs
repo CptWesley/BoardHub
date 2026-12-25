@@ -12,19 +12,17 @@ public sealed class AzureDevOpsPlatform : IPlatform
     private readonly WebApiClient _api;
 
     /// <summary>Initializes a new instance of the <see cref="AzureDevOpsPlatform"/> class.</summary>
-    /// <param name="authentication">Authenticates the requests; null for anonymous access, which only reaches public projects.</param>
-    /// <param name="cache">Keeps responses to avoid repeated requests; null to send every request.</param>
-    public AzureDevOpsPlatform(IAzureDevOpsAuthentication? authentication = null, IPlatformRequestCache? cache = null)
-        : this(authentication, SharedHttpClientFactory.CreateClient, cache)
+    /// <param name="options">The options; null for the defaults, which give anonymous access without a cache.</param>
+    public AzureDevOpsPlatform(AzureDevOpsPlatformOptions? options = null)
+        : this(options, SharedHttpClientFactory.CreateClient)
     {
     }
 
-    internal AzureDevOpsPlatform(
-        IAzureDevOpsAuthentication? authentication,
-        Func<HttpClient> createClient,
-        IPlatformRequestCache? cache = null)
+    internal AzureDevOpsPlatform(AzureDevOpsPlatformOptions? options, Func<HttpClient> createClient)
     {
-        _api = new WebApiClient(new Uri("https://dev.azure.com/"), JsonOptions, PrepareRequestAsync, createClient, cache);
+        var authentication = options?.Authentication;
+        _api = new WebApiClient(
+            new Uri("https://dev.azure.com/"), JsonOptions, PrepareRequestAsync, createClient, options?.Cache);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             authentication?.AuthenticateAsync(request, cancellationToken) ?? Task.CompletedTask;

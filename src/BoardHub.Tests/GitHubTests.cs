@@ -25,7 +25,8 @@ public class GitHubTests
          "head":{"ref":"topic"},"base":{"ref":"main"},"created_at":"2026-01-02T03:04:05Z"{{extra}}}
         """;
 
-    private GitHubPlatform CreatePlatform() => new(new GitHubPatAuthentication("secret"), _server.CreateClient);
+    private GitHubPlatform CreatePlatform() =>
+        new(new() { Authentication = new GitHubPatAuthentication("secret") }, _server.CreateClient);
 
     private async Task<IWorkspace> GetWorkspaceAsync()
     {

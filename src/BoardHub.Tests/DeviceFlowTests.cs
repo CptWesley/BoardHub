@@ -159,7 +159,11 @@ public class DeviceFlowTests
             .On(EntraToken, """{"access_token":"a","token_type":"Bearer","expires_in":3599,"refresh_token":"r"}""")
             .On("GET /org/_apis/projects/p?api-version=7.1", """{"name":"p"}""");
         var platform = new AzureDevOpsPlatform(
-            new AzureDevOpsDeviceFlowAuthentication("client", PromptAsync, "contoso.com", _server.CreateClient, _time),
+            new()
+            {
+                Authentication = new AzureDevOpsDeviceFlowAuthentication(
+                    "client", PromptAsync, "contoso.com", _server.CreateClient, _time),
+            },
             _server.CreateClient);
         Assert.Empty(_server.Requests);
 

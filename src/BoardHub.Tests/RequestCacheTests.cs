@@ -23,10 +23,14 @@ public class RequestCacheTests
 
     // A new platform every time, so that only the cache can hold on to anything.
     private Task<IWorkspace?> GetRepositoryAsync() =>
-        new GitHubPlatform(new GitHubPatAuthentication("secret"), _server.CreateClient, _cache).GetWorkspaceAsync("o/r", Token);
+        new GitHubPlatform(
+            new() { Authentication = new GitHubPatAuthentication("secret"), Cache = _cache },
+            _server.CreateClient).GetWorkspaceAsync("o/r", Token);
 
     private Task<IWorkspace?> GetProjectAsync() =>
-        new AzureDevOpsPlatform(new AzureDevOpsPatAuthentication("secret"), _server.CreateClient, _cache).GetWorkspaceAsync("o/p", Token);
+        new AzureDevOpsPlatform(
+            new() { Authentication = new AzureDevOpsPatAuthentication("secret"), Cache = _cache },
+            _server.CreateClient).GetWorkspaceAsync("o/p", Token);
 
     [Fact]
     public async Task AllPages_AreSentOnce()

@@ -3,7 +3,7 @@
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Suppression>
     <DiagnosticId>CP0016</DiagnosticId>
-    <Target>M:BoardHub.AzureDevOps.AzureDevOpsPlatform.#ctor(BoardHub.AzureDevOps.IAzureDevOpsAuthentication):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Target>M:BoardHub.AzureDevOps.AzureDevOpsPlatform.#ctor(BoardHub.AzureDevOps.AzureDevOpsPlatformOptions):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
     <Left>lib/net7.0/BoardHub.AzureDevOps.dll</Left>
     <Right>lib/net8.0/BoardHub.AzureDevOps.dll</Right>
   </Suppression>
@@ -46,6 +46,18 @@
   <Suppression>
     <DiagnosticId>CP0016</DiagnosticId>
     <Target>T:BoardHub.AzureDevOps.AzureDevOpsPlatform:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.AzureDevOps.dll</Left>
+    <Right>lib/net8.0/BoardHub.AzureDevOps.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>T:BoardHub.AzureDevOps.AzureDevOpsPlatformOptions:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.AzureDevOps.dll</Left>
+    <Right>lib/net8.0/BoardHub.AzureDevOps.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>T:BoardHub.AzureDevOps.AzureDevOpsPlatformOptions:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
     <Left>lib/net7.0/BoardHub.AzureDevOps.dll</Left>
     <Right>lib/net8.0/BoardHub.AzureDevOps.dll</Right>
   </Suppression>

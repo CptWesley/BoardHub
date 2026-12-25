@@ -6,8 +6,8 @@ Abstraction APIs over various git providers boards/tickets/issues.
 Everything after the constructor is vendor-agnostic and read-only:
 
 ```csharp
-IPlatform platform = new GitHubPlatform(new GitHubPatAuthentication(token));
-// or: new AzureDevOpsPlatform(new AzureDevOpsPatAuthentication(token));
+IPlatform platform = new GitHubPlatform(new() { Authentication = new GitHubPatAuthentication(token) });
+// or: new AzureDevOpsPlatform(new() { Authentication = new AzureDevOpsPatAuthentication(token) });
 
 // "owner/repository" for GitHub, "organization/project" for Azure DevOps
 var workspace = await platform.GetWorkspaceAsync("owner/repository");
@@ -33,7 +33,7 @@ Everything that returns several items is an `IAsyncEnumerable<T>`. Requests are 
 enumeration, so use `ToListAsync` to go over the results more than once. That method is part of .NET 10 and later; for older
 versions, it is in the `System.Linq.AsyncEnumerable` package.
 
-Without an authentication argument, as in `new GitHubPlatform()`, access is anonymous: only public repositories and
+Without the `Authentication` option, as in `new GitHubPlatform()`, access is anonymous: only public repositories and
 projects can be read, and GitHub applies a much lower rate limit. GitHub also refuses to tell which issues and pull
 requests are linked to each other without authentication.
 
@@ -63,7 +63,7 @@ periodically so that DNS changes are picked up.
 ## Caching
 
 By default, every request is sent to the vendor. To reuse responses, implement `IPlatformRequestCache` on top of any storage
-and pass it to the platform. For example, with `IMemoryCache` from the `Microsoft.Extensions.Caching.Memory` package:
+and set it as the `Cache` option. For example, with `IMemoryCache` from the `Microsoft.Extensions.Caching.Memory` package:
 
 ```csharp
 class PlatformRequestCache(IMemoryCache cache) : IPlatformRequestCache
@@ -78,7 +78,11 @@ class PlatformRequestCache(IMemoryCache cache) : IPlatformRequestCache
     }
 }
 
-IPlatform platform = new GitHubPlatform(new GitHubPatAuthentication(token), new PlatformRequestCache(memoryCache));
+IPlatform platform = new GitHubPlatform(new()
+{
+    Authentication = new GitHubPatAuthentication(token),
+    Cache = new PlatformRequestCache(memoryCache),
+});
 ```
 
 The cache decides how long responses are kept, and thus how outdated the results can be. Only successful responses are
@@ -98,8 +102,14 @@ Task ShowCode(DeviceCodePrompt prompt, CancellationToken cancellationToken)
     return Task.CompletedTask;
 }
 
-IPlatform gitHub = new GitHubPlatform(new GitHubDeviceFlowAuthentication(clientId, ShowCode));
-IPlatform azureDevOps = new AzureDevOpsPlatform(new AzureDevOpsDeviceFlowAuthentication(clientId, ShowCode, tenant));
+IPlatform gitHub = new GitHubPlatform(new()
+{
+    Authentication = new GitHubDeviceFlowAuthentication(clientId, ShowCode),
+});
+IPlatform azureDevOps = new AzureDevOpsPlatform(new()
+{
+    Authentication = new AzureDevOpsDeviceFlowAuthentication(clientId, ShowCode, tenant),
+});
 ```
 
 The first request shows the code and waits until the user has signed in. Tokens are renewed automatically where the
