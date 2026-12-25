@@ -9,7 +9,7 @@ Everything after the constructor is vendor-agnostic and read-only:
 IPlatform platform = new GitHubPlatform(new() { Authentication = new GitHubPatAuthentication(token) });
 // or: new AzureDevOpsPlatform(new() { Authentication = new AzureDevOpsPatAuthentication(token) });
 
-// "owner/repository" for GitHub, "organization/project" for Azure DevOps
+// "owner/repository" for GitHub, "organization/project" or "organization/project/repository" for Azure DevOps
 var workspace = await platform.GetWorkspaceAsync("owner/repository");
 
 await foreach (var item in workspace!.GetWorkItemsAsync(WorkItemState.Open))
@@ -27,6 +27,13 @@ await foreach (var pullRequest in workspace.GetPullRequestsByCommitAsync("<full 
     await foreach (var workItem in pullRequest.GetWorkItemsAsync())
         Console.WriteLine($"{pullRequest.Title}: {workItem.Title}");
 }
+
+// The work items a commit links to itself, which also works for commits without a pull request
+var linked = await workspace.GetWorkItemsByCommitAsync("<full commit hash>").ToListAsync();
+
+// The pull requests of a branch, and the work items about a subject
+var current = await workspace.GetPullRequestsBySourceBranchAsync("feature/login", PullRequestState.Open).ToListAsync();
+var found = await workspace.SearchWorkItemsAsync("login timeout").ToListAsync();
 ```
 
 Everything that returns several items is an `IAsyncEnumerable<T>`. Requests are only sent while enumerating, and again for every
@@ -39,8 +46,25 @@ requests are linked to each other without authentication.
 
 On GitHub, the work items of a pull request are the issues that merging it closes: those linked manually or with a keyword
 such as `Fixes #1`. Issues that are only mentioned are not included. Likewise, the pull
-requests of an issue are those that close it, not every one that mentions it. On Azure DevOps, finding the pull requests of
-a commit takes a request for every repository in the project.
+requests of an issue are those that close it, not every one that mentions it.
+
+On Azure DevOps, a workspace is a project or one of its repositories. Work items belong to the project, so the workspace of a
+repository has all work items of the project, but only the pull requests of the repository. Use it when the repository is
+known: finding the pull requests of a commit then takes a single request, instead of one for every repository in the project.
+The `WorkspacePath` of an item is always that of the project.
+
+The work items of a commit are those linked to the commit itself. On GitHub, those are the issues its message closes with a
+keyword; on Azure DevOps, the work items with a link to the commit. Work items that are only linked to a pull request with the
+commit are not included.
+
+Azure DevOps has separate fields for the reproduction steps and acceptance criteria of a work item, which other vendors keep in
+the description. The `Description` therefore includes them, each below a heading.
+
+Searching finds the work items that contain every word in their title or description, in any order. GitHub also searches
+comments, returns the best matches first and stops after 1000 results. Azure DevOps returns the newest items first, and only
+finds parts of words in titles.
+
+GitHub finds the pull requests of a branch only if the branch is in the repository itself or in a fork with the same owner.
 
 Related work items are those linked outside the hierarchy. On Azure DevOps, that is every other type of link between work
 items, custom ones included, but not links to other organizations. On GitHub, it is the issues that block an issue or are
@@ -51,10 +75,14 @@ periodically so that DNS changes are picked up.
 
 | BoardHub       | GitHub                                       | Azure DevOps                    |
 |----------------|----------------------------------------------|---------------------------------|
-| `IWorkspace`   | Repository                                   | Project                         |
+| `IWorkspace`   | Repository                                   | Project or repository           |
 | `IWorkItem`    | Issue                                        | Work item                       |
 | Hierarchy      | Sub-issues                                   | Parent and child links          |
 | `Kind`         | Issue type                                   | Work item type                  |
+| `StateReason`  | Why an issue was closed or reopened          | Reason                          |
+| `Iteration`    | Milestone                                    | Iteration path                  |
+| `Areas`        | Not available                                | Area path                       |
+| `Priority`     | Not available                                | Priority                        |
 | `IPullRequest` | Pull request                                 | Pull request                    |
 | Linked items   | Issues closed by the pull request            | Linked work items               |
 | Related items  | Issue dependencies                           | All other work item links       |

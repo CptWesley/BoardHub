@@ -7,7 +7,8 @@ namespace BoardHub.AzureDevOps;
 
 internal sealed class AzureDevOpsPullRequest(AzureDevOpsOrganization organization, ProjectDto project, PullRequestDto pull) : IPullRequest
 {
-    private const string BranchPrefix = "refs/heads/";
+    /// <summary>What precedes the name of a branch in the name of its ref.</summary>
+    public const string BranchPrefix = "refs/heads/";
 
     public string Id { get; } = pull.PullRequestId.ToString(CultureInfo.InvariantCulture);
 
@@ -42,6 +43,8 @@ internal sealed class AzureDevOpsPullRequest(AzureDevOpsOrganization organizatio
     public string SourceBranch => BranchName(pull.SourceRefName);
 
     public string TargetBranch => BranchName(pull.TargetRefName);
+
+    public string? MergeCommitHash => State == PullRequestState.Merged ? pull.LastMergeCommit?.CommitId : null;
 
     public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {

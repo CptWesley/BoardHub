@@ -7,11 +7,22 @@ internal static class Parsing
     /// <summary>Splits a two-part workspace path, rejecting parts that would change the meaning of a request URL.</summary>
     public static (string First, string Second) WorkspacePath(string path, string format)
     {
-        var parts = (path ?? throw new ArgumentNullException(nameof(path))).Split('/');
-        if (parts.Length != 2 || parts.Any(part => string.IsNullOrWhiteSpace(part) || part is "." or ".."))
-            throw new ArgumentException($"'{path}' is not a valid workspace path; expected '{format}'.", nameof(path));
-
+        var parts = WorkspacePath(path, [format]);
         return (parts[0], parts[1]);
+    }
+
+    /// <summary>Splits a workspace path that has as many parts as one of the formats.</summary>
+    public static string[] WorkspacePath(string path, string[] formats)
+    {
+        var parts = (path ?? throw new ArgumentNullException(nameof(path))).Split('/');
+        if (formats.All(format => format.Split('/').Length != parts.Length)
+            || parts.Any(part => string.IsNullOrWhiteSpace(part) || part is "." or ".."))
+        {
+            throw new ArgumentException(
+                $"'{path}' is not a valid workspace path; expected '{string.Join("' or '", formats)}'.", nameof(path));
+        }
+
+        return parts;
     }
 
     public static int ItemNumber(string id)
@@ -35,6 +46,29 @@ internal static class Parsing
 
         var length = minLength == maxLength ? $"{minLength}" : $"{minLength} to {maxLength}";
         throw new ArgumentException($"'{hash}' is not a valid commit hash; expected {length} hexadecimal characters.", nameof(hash));
+    }
+
+    public static string BranchName(string branch)
+    {
+        if (branch is null)
+            throw new ArgumentNullException(nameof(branch));
+
+        return string.IsNullOrWhiteSpace(branch) ? throw new ArgumentException("The name of the branch is empty.", nameof(branch)) : branch;
+    }
+
+    /// <summary>Splits a text to search for into words, without the characters that vendors use for quoting.</summary>
+    public static IReadOnlyList<string> SearchWords(string text)
+    {
+        if (text is null)
+            throw new ArgumentNullException(nameof(text));
+
+        // Vendors don't index punctuation, so a word of nothing else would never be found.
+        var words = text
+            .Split([' ', '\t', '\r', '\n', '"', '\\'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(word => word.Any(char.IsLetterOrDigit))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return words.Count > 0 ? words : throw new ArgumentException("The text contains no words to search for.", nameof(text));
     }
 
     public static WorkItemKind Kind(string typeName) => typeName.ToLowerInvariant() switch

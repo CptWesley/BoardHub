@@ -6,13 +6,19 @@ public interface IWorkspaceItem
     /// <summary>The identifier of the item, unique per type of item within its workspace.</summary>
     public string Id { get; }
 
-    /// <summary>The path of the workspace the item lives in. Related items can live in different workspaces.</summary>
+    /// <summary>
+    /// The path of the workspace the item lives in. Related items can live in different workspaces. On Azure DevOps, this is
+    /// always the project, also for items from the workspace of a repository.
+    /// </summary>
     public string WorkspacePath { get; }
 
     /// <summary>The title of the item.</summary>
     public string Title { get; }
 
-    /// <summary>The description as stored by the vendor: Markdown or HTML.</summary>
+    /// <summary>
+    /// The description as stored by the vendor: Markdown or HTML. Azure DevOps has separate fields for the reproduction steps
+    /// and acceptance criteria of a work item; these follow the description, each below an HTML heading.
+    /// </summary>
     public string? Description { get; }
 
     /// <summary>Who created the item: a login on GitHub, a display name on Azure DevOps.</summary>

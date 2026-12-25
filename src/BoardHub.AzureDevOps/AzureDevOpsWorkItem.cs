@@ -26,7 +26,7 @@ internal sealed class AzureDevOpsWorkItem(
 
     public string Title => fields.Title;
 
-    public string? Description => fields.Description;
+    public string? Description { get; } = fields.GetDescription();
 
     public string Author => fields.CreatedBy ?? string.Empty;
 
@@ -47,6 +47,14 @@ internal sealed class AzureDevOpsWorkItem(
     public WorkItemState State => state;
 
     public string StateName => fields.State;
+
+    public string? StateReason => fields.StateReason;
+
+    public string? Priority => fields.Priority;
+
+    public string? Iteration => fields.Iteration;
+
+    public IReadOnlyList<string> Areas { get; } = fields.Area is { } area ? [area] : [];
 
     public IReadOnlyList<string> Assignees { get; } = fields.AssignedTo is { } assignee ? [assignee] : [];
 

@@ -15,6 +15,30 @@ public interface IWorkItem : IWorkspaceItem
     /// <summary>The vendor's own name for the state, such as "In Review".</summary>
     public string StateName { get; }
 
+    /// <summary>
+    /// The vendor's own reason for the state, or null when it has none. On GitHub, this tells whether a closed issue was
+    /// "completed", "not_planned" or a "duplicate". On Azure DevOps, the reasons depend on the type of the item.
+    /// </summary>
+    public string? StateReason { get; }
+
+    /// <summary>
+    /// The vendor's own name for the importance of the item, or null when it is not set. On Azure DevOps, this is a number of
+    /// which 1 is the highest. Always null on GitHub, which has no priorities by default.
+    /// </summary>
+    public string? Priority { get; }
+
+    /// <summary>
+    /// When the item is planned, or null when it is not: the title of the milestone on GitHub, the backslash-separated path of
+    /// the iteration on Azure DevOps.
+    /// </summary>
+    public string? Iteration { get; }
+
+    /// <summary>
+    /// The parts of the product or the teams the item belongs to: at most one on Azure DevOps, which is the backslash-separated
+    /// path of the area. Always empty on GitHub, which only has labels for this.
+    /// </summary>
+    public IReadOnlyList<string> Areas { get; }
+
     /// <summary>Who the item is assigned to: logins on GitHub, at most one display name on Azure DevOps.</summary>
     public IReadOnlyList<string> Assignees { get; }
 

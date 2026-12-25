@@ -4,7 +4,10 @@ using System.Text.Json;
 
 namespace BoardHub.AzureDevOps;
 
-/// <summary>Reads work items and pull requests from dev.azure.com. Workspaces are projects: "organization/project".</summary>
+/// <summary>
+/// Reads work items and pull requests from dev.azure.com. Workspaces are projects, "organization/project", or a single
+/// repository in one, "organization/project/repository".
+/// </summary>
 public sealed class AzureDevOpsPlatform : IPlatform
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -35,10 +38,19 @@ public sealed class AzureDevOpsPlatform : IPlatform
     /// <inheritdoc/>
     public async Task<IWorkspace?> GetWorkspaceAsync(string path, CancellationToken cancellationToken = default)
     {
-        var (organization, name) = Parsing.WorkspacePath(path, "organization/project");
+        var parts = Parsing.WorkspacePath(path, ["organization/project", "organization/project/repository"]);
+        var organization = new AzureDevOpsOrganization(_api, parts[0]);
+        if (parts.Length == 3)
+        {
+            var repository = await _api.FindAsync<RepositoryDto>(
+                $"{organization.UrlPath(parts[1])}/_apis/git/repositories/{Uri.EscapeDataString(parts[2])}?api-version=7.1",
+                cancellationToken).ConfigureAwait(false);
+            return repository is null ? null : new AzureDevOpsWorkspace(organization, repository.Project, repository);
+        }
+
         var project = await _api.FindAsync<ProjectDto>(
-            $"{Uri.EscapeDataString(organization)}/_apis/projects/{Uri.EscapeDataString(name)}?api-version=7.1",
+            $"{organization.UrlPath()}/_apis/projects/{Uri.EscapeDataString(parts[1])}?api-version=7.1",
             cancellationToken).ConfigureAwait(false);
-        return project is null ? null : new AzureDevOpsWorkspace(new AzureDevOpsOrganization(_api, organization), project);
+        return project is null ? null : new AzureDevOpsWorkspace(organization, project);
     }
 }

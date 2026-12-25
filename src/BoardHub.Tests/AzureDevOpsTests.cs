@@ -81,6 +81,132 @@ public class AzureDevOpsTests
     }
 
     [Fact]
+    public async Task Search_RequiresEveryWordAndEscapesThem()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On(Query, Ids([2])).On(Batch, List([Item(2, "Epic", "Done")]));
+
+        var found = await workspace.SearchWorkItemsAsync(" \"NHG  can't\" - nhg", WorkItemState.Closed, Token).ToListAsync(Token);
+
+        Assert.Equal("2", Assert.Single(found).Id);
+        static string Condition(string word) =>
+            $" AND ([System.Title] CONTAINS {word} OR [System.Description] CONTAINS WORDS {word}"
+            + $" OR [Microsoft.VSTS.Common.AcceptanceCriteria] CONTAINS WORDS {word} OR [Microsoft.VSTS.TCM.ReproSteps] CONTAINS WORDS {word})";
+        Assert.Contains($"IN ('Done', 'Won''t do'){Condition("'NHG'")}{Condition("'can''t'")} ORDER BY", LastQuery());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \"-\" ")]
+    public async Task SearchWithoutWords_IsRejected(string text)
+    {
+        var workspace = await GetWorkspaceAsync();
+
+        Assert.Throws<ArgumentException>(() => workspace.SearchWorkItemsAsync(text, cancellationToken: Token));
+    }
+
+    [Fact]
+    public async Task WorkItemFields_AreRead()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On(Item1, """
+            {"id":1,"fields":{"System.TeamProject":"My Project","System.Reason":"Duplicate","System.IterationPath":"My Project\\Sprint 1",
+             "System.AreaPath":"My Project\\Team","Microsoft.VSTS.Common.Priority":2}}
+            """);
+
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+
+        Assert.Equal("Duplicate", item.StateReason);
+        Assert.Equal(@"My Project\Sprint 1", item.Iteration);
+        Assert.Equal([@"My Project\Team"], item.Areas);
+        Assert.Equal("2", item.Priority);
+    }
+
+    [Theory]
+    [InlineData("d", "", " ", "d")]
+    [InlineData("", "r", "", "<h2>Repro Steps</h2>\n\nr")]
+    [InlineData("d", "r", "a", "d\n\n<h2>Repro Steps</h2>\n\nr\n\n<h2>Acceptance Criteria</h2>\n\na")]
+    [InlineData("", "", "", null)]
+    public async Task Description_IncludesReproductionStepsAndAcceptanceCriteria(
+        string description, string steps, string criteria, string? expected)
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On(Item1, $$"""
+            {"id":1,"fields":{"System.TeamProject":"My Project","System.Description":"{{description}}",
+             "Microsoft.VSTS.TCM.ReproSteps":"{{steps}}","Microsoft.VSTS.Common.AcceptanceCriteria":"{{criteria}}"}
+            }
+            """);
+
+        Assert.Equal(expected, (await workspace.GetWorkItemAsync("1", Token))!.Description);
+    }
+
+    [Fact]
+    public async Task MissingWorkItemFields_AreNull()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On(Item1, Item(1));
+
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+
+        Assert.All([item.StateReason, item.Iteration, item.Priority, item.Description], Assert.Null);
+        Assert.Empty(item.Areas);
+    }
+
+    [Fact]
+    public async Task WorkItemsByCommit_SearchEveryEnabledRepositoryInBatches()
+    {
+        const string hash = "0123456789abcdef0123456789abcdef01234567";
+        const string links = "POST /org/P/_apis/wit/artifacturiquery?api-version=7.1";
+        var repositories = Enumerable.Range(1, 201).Select(id => $$"""{"id":"r{{id}}"}""").Append("""{"id":"off","isDisabled":true}""");
+        _server
+            .On("GET /org/_apis/projects/P?api-version=7.1", """{"id":"guid","name":"P"}""")
+            .On("GET /org/P/_apis/git/repositories?api-version=7.1", List(repositories))
+            .On(links, """{"artifactUrisQueryResult":{"vstfs:///a":[{"id":3},{"id":2}],"vstfs:///b":[]}}""")
+            .On(links, """{"artifactUrisQueryResult":{"vstfs:///c":[{"id":3}]}}""")
+            .On("GET /org/My%20Project/_apis/wit/workitemtypes?api-version=7.1", Types)
+            .On(Batch, List([Item(2), Item(3)]));
+
+        var workspace = (await new AzureDevOpsPlatform(null, _server.CreateClient).GetWorkspaceAsync("org/P", Token))!;
+        var items = await workspace.GetWorkItemsByCommitAsync(hash.ToUpperInvariant(), Token).ToListAsync(Token);
+
+        Assert.Equal(["3", "2"], items.Select(item => item.Id));
+        var bodies = _server.Requests.Where(request => request.Request == links).Select(request => request.Body!).ToList();
+        Assert.Equal($$"""{"artifactUris":["vstfs:///Git/Commit/guid%2Fr201%2F{{hash}}"]}""", bodies[1]);
+        Assert.DoesNotContain("off", bodies[0] + bodies[1]);
+    }
+
+    [Fact]
+    public async Task WorkItemsByCommit_RequireFullSha1Hash()
+    {
+        var workspace = await GetWorkspaceAsync();
+
+        Assert.Throws<ArgumentException>(() => workspace.GetWorkItemsByCommitAsync("0123abc", Token));
+    }
+
+    [Fact]
+    public async Task PullRequestsBySourceBranch_FilterOnRef()
+    {
+        static string Pull(int id, string status) => $$"""
+            {"pullRequestId":{{id}},"title":"p","status":"{{status}}","creationDate":"2026-01-01T00:00:00Z","lastMergeCommit":{"commitId":"abc"},
+             "sourceRefName":"refs/heads/feature/a&b","targetRefName":"refs/heads/main","repository":{"id":"guid","name":"repo"}
+            }
+            """;
+        const string pulls = "GET /org/My%20Project/_apis/git/pullrequests?searchCriteria.status";
+        const string filter = "searchCriteria.sourceRefName=refs%2Fheads%2Ffeature%2Fa%26b&$top=100&$skip=0&api-version=7.1";
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On($"{pulls}=all&{filter}", List([Pull(7, "active"), Pull(6, "completed"), Pull(5, "abandoned")]))
+            .On($"{pulls}=active&{filter}", List([Pull(7, "active")]));
+
+        var all = await workspace.GetPullRequestsBySourceBranchAsync("feature/a&b", cancellationToken: Token).ToListAsync(Token);
+        var open = await workspace.GetPullRequestsBySourceBranchAsync("feature/a&b", PullRequestState.Open, Token).ToListAsync(Token);
+
+        Assert.Equal([null, "abc", null], all.Select(pull => pull.MergeCommitHash));
+        Assert.Equal("7", Assert.Single(open).Id);
+        Assert.Throws<ArgumentException>(() => workspace.GetPullRequestsBySourceBranchAsync(" ", cancellationToken: Token));
+    }
+
+    [Fact]
     public async Task Hierarchy_KeepsOrderAndOmitsUnreadableItems()
     {
         var workspace = await GetWorkspaceAsync();
@@ -263,6 +389,63 @@ public class AzureDevOpsTests
 
         Assert.Throws<ArgumentException>(() => workspace.GetPullRequestsByCommitAsync("0123abc", Token));
         Assert.Throws<ArgumentException>(() => workspace.GetPullRequestsByCommitAsync(new string('a', 64), Token));
+    }
+
+    [Fact]
+    public async Task RepositoryWorkspace_HasOwnPullRequestsAndWorkItemsOfProject()
+    {
+        static string Pull(int id, string repository) => $$"""
+            {"pullRequestId":{{id}},"title":"p","status":"active","creationDate":"2026-01-01T00:00:00Z",
+             "sourceRefName":"refs/heads/x","targetRefName":"refs/heads/main","repository":{"id":"{{repository}}","name":"{{repository}}"}
+            }
+            """;
+        const string hash = "0123456789abcdef0123456789abcdef01234567";
+        const string git = "/org/My%20Project/_apis/git";
+        _server
+            .On($"GET {git}/repositories/my%20repo?api-version=7.1", """{"id":"guid","name":"My Repo","project":{"id":"project","name":"My Project","description":"d"}}""")
+            .On("POST /org/My%20Project/_apis/wit/artifacturiquery?api-version=7.1", """{"artifactUrisQueryResult":{"vstfs:///a":[]}}""")
+            .On("GET /org/My%20Project/_apis/wit/workitemtypes?api-version=7.1", Types)
+            .On($"GET {git}/repositories/guid/pullrequests?searchCriteria.status=all&$top=100&$skip=0&api-version=7.1", List([Pull(6, "guid")]))
+            .On($"GET {git}/pullrequests/6?api-version=7.1", Pull(6, "guid"))
+            .On($"GET {git}/pullrequests/7?api-version=7.1", Pull(7, "other"))
+            .On($"POST {git}/repositories/guid/pullrequestquery?api-version=7.1", $$"""{"results":[{"{{hash}}":[{{Pull(6, "guid")}}]}]}""")
+            .On(Item1, Item(1));
+
+        var workspace = (await new AzureDevOpsPlatform(null, _server.CreateClient).GetWorkspaceAsync("org/My Project/my repo", Token))!;
+
+        Assert.Equal("org/My Project/My Repo", workspace.Path);
+        Assert.Equal("My Repo", workspace.Name);
+        Assert.Null(workspace.Description);
+        Assert.Equal("https://dev.azure.com/org/My%20Project/_git/My%20Repo", workspace.Url.AbsoluteUri);
+        Assert.Equal("6", Assert.Single(await workspace.GetPullRequestsAsync(cancellationToken: Token).ToListAsync(Token)).Id);
+        Assert.Equal("org/My Project", (await workspace.GetPullRequestAsync("6", Token))!.WorkspacePath);
+        Assert.Null(await workspace.GetPullRequestAsync("7", Token));
+        Assert.Equal("6", Assert.Single(await workspace.GetPullRequestsByCommitAsync(hash, Token).ToListAsync(Token)).Id);
+        Assert.Equal("org/My Project", (await workspace.GetWorkItemAsync("1", Token))!.WorkspacePath);
+        Assert.Empty(await workspace.GetWorkItemsByCommitAsync(hash, Token).ToListAsync(Token));
+        Assert.Equal($$"""{"artifactUris":["vstfs:///Git/Commit/project%2Fguid%2F{{hash}}"]}""", _server.Requests.Last().Body);
+    }
+
+    [Fact]
+    public async Task RepositoryWorkspace_IsNullWhenMissing()
+    {
+        _server.On("GET /org/p/_apis/git/repositories/r?api-version=7.1", """{"message":"TF401019"}""", HttpStatusCode.NotFound);
+
+        Assert.Null(await new AzureDevOpsPlatform(null, _server.CreateClient).GetWorkspaceAsync("org/p/r", Token));
+    }
+
+    [Theory]
+    [InlineData("org")]
+    [InlineData("org/p/")]
+    [InlineData("org/p/..")]
+    [InlineData("org/p/r/x")]
+    public async Task InvalidWorkspacePath_IsRejected(string path)
+    {
+        var platform = new AzureDevOpsPlatform(null, _server.CreateClient);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => platform.GetWorkspaceAsync(path, Token));
+
+        Assert.Empty(_server.Requests);
     }
 
     [Fact]

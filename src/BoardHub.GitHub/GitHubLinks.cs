@@ -1,5 +1,7 @@
 using BoardHub.Core;
 using BoardHub.Core.Internal;
+using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace BoardHub.GitHub;
 
@@ -9,8 +11,31 @@ namespace BoardHub.GitHub;
 /// </summary>
 internal static class GitHubLinks
 {
+    /// <summary>
+    /// The syntax GitHub documents for closing issues: "Fixes #1", "CLOSES: #1" or "resolves owner/repository#1". Every issue
+    /// needs its own keyword.
+    /// </summary>
+    private static readonly Regex ClosingReference = new(
+        @"(?<![\w-])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?<repository>[a-z0-9-]+/(?!\.\.?#)[\w.-]+)?#(?<number>[0-9]{1,9})\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
     // 100 is the most GitHub returns per page; no realistic issue or pull request has more links than that.
     private const string Nodes = "{ nodes { number repository { nameWithOwner } } }";
+
+    /// <summary>
+    /// Finds the references in the message of a commit that close an issue. GitHub does not expose these. They can also refer
+    /// to pull requests, which GitHub does not close.
+    /// </summary>
+    public static IReadOnlyList<(string WorkspacePath, int Number)> FindClosingReferences(string message, string workspacePath) =>
+    [
+        .. ClosingReference.Matches(message)
+            .Cast<Match>()
+            .Select(match => (
+                match.Groups["repository"] is { Success: true } repository ? repository.Value : workspacePath,
+                int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture)))
+            .Distinct(),
+    ];
 
     /// <summary>Gets the issues that merging a pull request closes.</summary>
     public static Task<IReadOnlyList<LinkDto>> GetClosingIssuesAsync(
