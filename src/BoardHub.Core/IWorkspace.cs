@@ -33,9 +33,9 @@ public interface IWorkspace
     public Task<IWorkItem?> GetWorkItemAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Streams the work items that contain every word of a text, in any order. Both vendors search titles and descriptions.
-    /// GitHub also searches comments, returns the best matches first and stops after 1000 results. Azure DevOps also searches
-    /// acceptance criteria and reproduction steps, and returns the newest items first.
+    /// Streams the work items that contain every word of a text in their title or description, in any order. GitHub also
+    /// searches comments, returns the best matches first and stops after 1000 results. Azure DevOps returns the newest items
+    /// first.
     /// </summary>
     /// <param name="text">
     /// The words to search for, separated by white space. Search operators of the vendor have no special meaning.

@@ -22,23 +22,10 @@ public interface IWorkItem : IWorkspaceItem
     public string? StateReason { get; }
 
     /// <summary>
-    /// When the item is accepted as done, as stored by the vendor: Markdown or HTML. Null when there are none, and always on
-    /// GitHub, where they can only be part of the description.
+    /// The vendor's own name for the importance of the item, or null when it is not set. On Azure DevOps, this is a number of
+    /// which 1 is the highest. Always null on GitHub, which has no priorities by default.
     /// </summary>
-    public string? AcceptanceCriteria { get; }
-
-    /// <summary>
-    /// How to reproduce a bug, as stored by the vendor: Markdown or HTML. Null when there are no such steps, and always on
-    /// GitHub. A bug on Azure DevOps usually has these instead of a description, in which case
-    /// <see cref="IWorkspaceItem.Description"/> returns them too.
-    /// </summary>
-    public string? ReproductionSteps { get; }
-
-    /// <summary>
-    /// The importance of the item, where 1 is the highest, or null when it is not set. Always null on GitHub, which has no
-    /// priorities by default.
-    /// </summary>
-    public int? Priority { get; }
+    public string? Priority { get; }
 
     /// <summary>
     /// When the item is planned, or null when it is not: the title of the milestone on GitHub, the backslash-separated path of
@@ -47,10 +34,10 @@ public interface IWorkItem : IWorkspaceItem
     public string? Iteration { get; }
 
     /// <summary>
-    /// The part of the product or the team the item belongs to: the backslash-separated path of the area on Azure DevOps.
-    /// Always null on GitHub, which only has labels for this.
+    /// The parts of the product or the teams the item belongs to: at most one on Azure DevOps, which is the backslash-separated
+    /// path of the area. Always empty on GitHub, which only has labels for this.
     /// </summary>
-    public string? Area { get; }
+    public IReadOnlyList<string> Areas { get; }
 
     /// <summary>Who the item is assigned to: logins on GitHub, at most one display name on Azure DevOps.</summary>
     public IReadOnlyList<string> Assignees { get; }

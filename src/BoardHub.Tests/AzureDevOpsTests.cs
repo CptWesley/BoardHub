@@ -111,19 +111,33 @@ public class AzureDevOpsTests
         var workspace = await GetWorkspaceAsync();
         _server.On(Item1, """
             {"id":1,"fields":{"System.TeamProject":"My Project","System.Reason":"Duplicate","System.IterationPath":"My Project\\Sprint 1",
-             "System.AreaPath":"My Project\\Team","Microsoft.VSTS.Common.Priority":2,"Microsoft.VSTS.Common.AcceptanceCriteria":"<b>a</b>",
-             "Microsoft.VSTS.TCM.ReproSteps":"r"}}
+             "System.AreaPath":"My Project\\Team","Microsoft.VSTS.Common.Priority":2}}
             """);
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
 
         Assert.Equal("Duplicate", item.StateReason);
         Assert.Equal(@"My Project\Sprint 1", item.Iteration);
-        Assert.Equal(@"My Project\Team", item.Area);
-        Assert.Equal(2, item.Priority);
-        Assert.Equal("<b>a</b>", item.AcceptanceCriteria);
-        Assert.Equal("r", item.ReproductionSteps);
-        Assert.Equal("r", item.Description);
+        Assert.Equal([@"My Project\Team"], item.Areas);
+        Assert.Equal("2", item.Priority);
+    }
+
+    [Theory]
+    [InlineData("d", "", " ", "d")]
+    [InlineData("", "r", "", "<h2>Repro Steps</h2>\n\nr")]
+    [InlineData("d", "r", "a", "d\n\n<h2>Repro Steps</h2>\n\nr\n\n<h2>Acceptance Criteria</h2>\n\na")]
+    [InlineData("", "", "", null)]
+    public async Task Description_IncludesReproductionStepsAndAcceptanceCriteria(
+        string description, string steps, string criteria, string? expected)
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On(Item1, $$"""
+            {"id":1,"fields":{"System.TeamProject":"My Project","System.Description":"{{description}}",
+             "Microsoft.VSTS.TCM.ReproSteps":"{{steps}}","Microsoft.VSTS.Common.AcceptanceCriteria":"{{criteria}}"}
+            }
+            """);
+
+        Assert.Equal(expected, (await workspace.GetWorkItemAsync("1", Token))!.Description);
     }
 
     [Fact]
@@ -134,10 +148,8 @@ public class AzureDevOpsTests
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
 
-        Assert.Null(item.Priority);
-        Assert.All(
-            [item.StateReason, item.Iteration, item.Area, item.AcceptanceCriteria, item.ReproductionSteps, item.Description],
-            Assert.Null);
+        Assert.All([item.StateReason, item.Iteration, item.Priority, item.Description], Assert.Null);
+        Assert.Empty(item.Areas);
     }
 
     [Fact]

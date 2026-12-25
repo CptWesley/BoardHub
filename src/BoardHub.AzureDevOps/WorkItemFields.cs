@@ -18,22 +18,29 @@ internal sealed class WorkItemFields(IReadOnlyDictionary<string, JsonElement> fi
 
     public string? StateReason => Text("System.Reason");
 
-    /// <summary>Bugs have reproduction steps where other types have a description.</summary>
-    public string? Description => Text("System.Description") ?? ReproductionSteps;
-
-    public string? ReproductionSteps => Text(ReproductionStepsName);
-
-    public string? AcceptanceCriteria => Text(AcceptanceCriteriaName);
+    /// <summary>
+    /// Everything that describes the item, which other vendors keep in a single text. Projects choose between HTML and Markdown
+    /// per field, so the headings are HTML, which is valid in both; Markdown needs the empty lines around them.
+    /// </summary>
+    public string? GetDescription()
+    {
+        string?[] sections =
+        [
+            Text("System.Description"),
+            Section("Repro Steps", ReproductionStepsName),
+            Section("Acceptance Criteria", AcceptanceCriteriaName),
+        ];
+        var description = string.Join("\n\n", sections.Where(section => !string.IsNullOrWhiteSpace(section)));
+        return description.Length == 0 ? null : description;
+    }
 
     public string? Iteration => Text("System.IterationPath");
 
     public string? Area => Text("System.AreaPath");
 
-    public int? Priority =>
-        fields.TryGetValue("Microsoft.VSTS.Common.Priority", out var value)
-        && value.ValueKind == JsonValueKind.Number
-        && value.TryGetInt32(out var priority)
-            ? priority
+    public string? Priority =>
+        fields.TryGetValue("Microsoft.VSTS.Common.Priority", out var value) && value.ValueKind == JsonValueKind.Number
+            ? value.GetRawText()
             : null;
 
     public string? CreatedBy => Identity("System.CreatedBy");
@@ -48,6 +55,9 @@ internal sealed class WorkItemFields(IReadOnlyDictionary<string, JsonElement> fi
     public DateTime ChangedDate => Date("System.ChangedDate") ?? default;
 
     public DateTime? ClosedDate => Date("Microsoft.VSTS.Common.ClosedDate");
+
+    private string? Section(string heading, string name) =>
+        Text(name) is { } text && !string.IsNullOrWhiteSpace(text) ? $"<h2>{heading}</h2>\n\n{text}" : null;
 
     private string? Text(string name) =>
         fields.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

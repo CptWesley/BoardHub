@@ -15,7 +15,10 @@ public interface IWorkspaceItem
     /// <summary>The title of the item.</summary>
     public string Title { get; }
 
-    /// <summary>The description as stored by the vendor: Markdown or HTML.</summary>
+    /// <summary>
+    /// The description as stored by the vendor: Markdown or HTML. Azure DevOps has separate fields for the reproduction steps
+    /// and acceptance criteria of a work item; these follow the description, each below an HTML heading.
+    /// </summary>
     public string? Description { get; }
 
     /// <summary>Who created the item: a login on GitHub, a display name on Azure DevOps.</summary>
