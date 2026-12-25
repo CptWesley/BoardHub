@@ -7,9 +7,11 @@ Everything after the constructor is vendor-agnostic and read-only:
 
 ```csharp
 IPlatform platform = new GitHubPlatform(new() { Authentication = new GitHubPatAuthentication(token) });
+// or: new GitLabPlatform(new() { Authentication = new GitLabPatAuthentication(token) });
 // or: new AzureDevOpsPlatform(new() { Authentication = new AzureDevOpsPatAuthentication(token) });
 
-// "owner/repository" for GitHub, "organization/project" or "organization/project/repository" for Azure DevOps
+// "owner/repository" for GitHub, "group/project" or "group/subgroup/project" for GitLab,
+// "organization/project" or "organization/project/repository" for Azure DevOps
 var workspace = await platform.GetWorkspaceAsync("owner/repository");
 
 await foreach (var item in workspace!.GetWorkItemsAsync(WorkItemState.Open))
@@ -48,6 +50,13 @@ On GitHub, the work items of a pull request are the issues that merging it close
 such as `Fixes #1`. Issues that are only mentioned are not included. Likewise, the pull
 requests of an issue are those that close it, not every one that mentions it.
 
+On GitLab, a workspace is a project, with any number of subgroups in its path. Its work items are issues, tasks, incidents and
+every other type that belongs to the project. Epics belong to a group instead, so they are not listed, but they are returned as
+parents, children and related items; their `WorkspacePath` is that of the group, which can't be opened as a workspace. The work
+items of a merge request are the issues that merging it closes, and those of a commit are the issues its message closes
+according to the default closing pattern of GitLab, such as `Closes #1, #2 and group/project#3`. The custom statuses and
+iterations of paid tiers are not available: `StateName` is `open` or `closed`, and `Iteration` is the milestone.
+
 On Azure DevOps, a workspace is a project or one of its repositories. Work items belong to the project, so the workspace of a
 repository has all work items of the project, but only the pull requests of the repository. Use it when the repository is
 known: finding the pull requests of a commit then takes a single request, instead of one for every repository in the project.
@@ -61,32 +70,47 @@ Azure DevOps has separate fields for the reproduction steps and acceptance crite
 the description. The `Description` therefore includes them, each below a heading.
 
 Searching finds the work items that contain every word in their title or description, in any order. GitHub also searches
-comments, returns the best matches first and stops after 1000 results. Azure DevOps returns the newest items first, and only
-finds parts of words in titles.
+comments, returns the best matches first and stops after 1000 results. GitLab returns the newest items first and only finds
+whole words. Azure DevOps returns the newest items first, and only finds parts of words in titles.
 
 GitHub finds the pull requests of a branch only if the branch is in the repository itself or in a fork with the same owner.
 
 Related work items are those linked outside the hierarchy. On Azure DevOps, that is every other type of link between work
 items, custom ones included, but not links to other organizations. On GitHub, it is the issues that block an issue or are
-blocked by it; duplicates and mentions are not included.
+blocked by it; duplicates and mentions are not included. On GitLab, it is the linked items, whether they are related, blocking
+or blocked.
 
 Platforms are thread-safe and don't need to be disposed. They share one connection pool, whose connections are replaced
 periodically so that DNS changes are picked up.
 
-| BoardHub       | GitHub                                       | Azure DevOps                    |
-|----------------|----------------------------------------------|---------------------------------|
-| `IWorkspace`   | Repository                                   | Project or repository           |
-| `IWorkItem`    | Issue                                        | Work item                       |
-| Hierarchy      | Sub-issues                                   | Parent and child links          |
-| `Kind`         | Issue type                                   | Work item type                  |
-| `StateReason`  | Why an issue was closed or reopened          | Reason                          |
-| `Iteration`    | Milestone                                    | Iteration path                  |
-| `Areas`        | Not available                                | Area path                       |
-| `Priority`     | Not available                                | Priority                        |
-| `IPullRequest` | Pull request                                 | Pull request                    |
-| Linked items   | Issues closed by the pull request            | Linked work items               |
-| Related items  | Issue dependencies                           | All other work item links       |
-| `IDiscussion`  | Comment, review summary or review thread     | Comment or pull request thread  |
+| BoardHub       | GitHub                                       | GitLab                                | Azure DevOps                    |
+|----------------|----------------------------------------------|---------------------------------------|---------------------------------|
+| `IWorkspace`   | Repository                                   | Project                               | Project or repository           |
+| `IWorkItem`    | Issue                                        | Work item: issue, task, epic, etc.    | Work item                       |
+| Hierarchy      | Sub-issues                                   | Parent and child items                | Parent and child links          |
+| `Kind`         | Issue type                                   | Work item type                        | Work item type                  |
+| `StateReason`  | Why an issue was closed or reopened          | Not available                         | Reason                          |
+| `Iteration`    | Milestone                                    | Milestone                             | Iteration path                  |
+| `Areas`        | Not available                                | Not available                         | Area path                       |
+| `Priority`     | Not available                                | Not available                         | Priority                        |
+| `IPullRequest` | Pull request                                 | Merge request                         | Pull request                    |
+| Linked items   | Issues closed by the pull request            | Issues closed by the merge request    | Linked work items               |
+| Related items  | Issue dependencies                           | Linked items                          | All other work item links       |
+| `IDiscussion`  | Comment, review summary or review thread     | Comment or thread, not system notes   | Comment or pull request thread  |
+
+## Self-managed GitLab
+
+To read from another instance than gitlab.com, set its address. GitLab 18.9 or later is required, in any edition.
+
+```csharp
+IPlatform platform = new GitLabPlatform(new()
+{
+    BaseAddress = new Uri("https://gitlab.example.com"),
+    Authentication = new GitLabPatAuthentication(token),
+});
+```
+
+Personal, group and project access tokens all work, and need the `read_api` scope.
 
 ## Caching
 
@@ -148,6 +172,10 @@ IPlatform gitHub = new GitHubPlatform(new()
 {
     Authentication = new GitHubDeviceFlowAuthentication(clientId, ShowCode),
 });
+IPlatform gitLab = new GitLabPlatform(new()
+{
+    Authentication = new GitLabDeviceFlowAuthentication(clientId, ShowCode),
+});
 IPlatform azureDevOps = new AzureDevOpsPlatform(new()
 {
     Authentication = new AzureDevOpsDeviceFlowAuthentication(clientId, ShowCode, tenant),
@@ -167,6 +195,8 @@ The client ID comes from an app you register once with the vendor. No client sec
 - **GitHub**: a GitHub App (recommended) or OAuth app, with *Enable Device Flow* checked. Give a GitHub App read-only access
   to Issues and Pull requests, and install it on the repositories to read. An OAuth app requests the `repo` scope by
   default, which includes write access, as GitHub has no read-only scope for private repositories.
+- **GitLab**: an OAuth application of a user, group or instance with the `read_api` scope, and with *Confidential* unchecked.
+  For a self-managed instance, pass its address to `GitLabDeviceFlowAuthentication` as well as to the platform.
 - **Azure DevOps**: a Microsoft Entra app registration with *Allow public client flows* enabled and the delegated Azure
   DevOps permissions `vso.work` and `vso.code`. Without a tenant, any work or school account can sign in, which requires a
   multitenant registration. Personal Microsoft accounts are not supported.

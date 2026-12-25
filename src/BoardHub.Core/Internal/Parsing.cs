@@ -12,17 +12,20 @@ internal static class Parsing
     }
 
     /// <summary>Splits a workspace path that has as many parts as one of the formats.</summary>
-    public static string[] WorkspacePath(string path, string[] formats)
+    public static string[] WorkspacePath(string path, string[] formats) =>
+        WorkspacePath(path, formats, length => formats.Any(format => format.Split('/').Length == length));
+
+    /// <summary>Checks a workspace path with any number of groups in front of the last part.</summary>
+    public static string NestedWorkspacePath(string path, string[] formats) =>
+        string.Join("/", WorkspacePath(path, formats, length => length >= 2));
+
+    private static string[] WorkspacePath(string path, string[] formats, Func<int, bool> isValidLength)
     {
         var parts = (path ?? throw new ArgumentNullException(nameof(path))).Split('/');
-        if (formats.All(format => format.Split('/').Length != parts.Length)
-            || parts.Any(part => string.IsNullOrWhiteSpace(part) || part is "." or ".."))
-        {
-            throw new ArgumentException(
+        return isValidLength(parts.Length) && !parts.Any(part => string.IsNullOrWhiteSpace(part) || part is "." or "..")
+            ? parts
+            : throw new ArgumentException(
                 $"'{path}' is not a valid workspace path; expected '{string.Join("' or '", formats)}'.", nameof(path));
-        }
-
-        return parts;
     }
 
     public static int ItemNumber(string id)

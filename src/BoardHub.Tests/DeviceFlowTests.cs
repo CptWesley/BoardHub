@@ -1,6 +1,7 @@
 using BoardHub.AzureDevOps;
 using BoardHub.Core;
 using BoardHub.GitHub;
+using BoardHub.GitLab;
 using System.Net;
 
 namespace BoardHub.Tests;
@@ -193,6 +194,32 @@ public class DeviceFlowTests
 
         Assert.Equal([5], _time.Delays);
         Assert.Equal(_time.Now.AddSeconds(900), Assert.Single(_prompts).ExpiresAt);
+    }
+
+    [Fact]
+    public async Task GitLab_SignsInToTheInstanceOfThePlatform()
+    {
+        const string token = "POST /lab/oauth/token";
+        var address = new Uri("https://git.example/lab");
+        _server
+            .On("POST /lab/oauth/authorize_device", Code)
+            .On(token, Pending, HttpStatusCode.BadRequest)
+            .On(token, """{"access_token":"a","token_type":"Bearer","expires_in":7200,"refresh_token":"r"}""")
+            .On("GET /lab/api/v4/projects/g%2Fp", """{"id":1,"path_with_namespace":"g/p","web_url":"https://git.example/lab/g/p"}""");
+        var platform = new GitLabPlatform(
+            new()
+            {
+                BaseAddress = address,
+                Authentication = new GitLabDeviceFlowAuthentication("client", PromptAsync, "read_api", address, _server.CreateClient),
+                TimeProvider = _time,
+            },
+            _server.CreateClient);
+
+        Assert.NotNull(await platform.GetWorkspaceAsync("g/p", Token));
+
+        Assert.Single(_prompts);
+        Assert.Equal("client_id=client&scope=read_api", _server.Requests[0].Body);
+        Assert.Equal("Bearer a", _server.Requests.Last().Authorization);
     }
 
     /// <summary>A clock that only moves when a test says so. Waits are recorded and end right away.</summary>

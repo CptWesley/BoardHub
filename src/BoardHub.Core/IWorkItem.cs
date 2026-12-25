@@ -18,28 +18,29 @@ public interface IWorkItem : IWorkspaceItem
     /// <summary>
     /// The vendor's own reason for the state, or null when it has none. On GitHub, this tells whether a closed issue was
     /// "completed", "not_planned" or a "duplicate". On Azure DevOps, the reasons depend on the type of the item.
+    /// Always null on GitLab.
     /// </summary>
     public string? StateReason { get; }
 
     /// <summary>
     /// The vendor's own name for the importance of the item, or null when it is not set. On Azure DevOps, this is a number of
-    /// which 1 is the highest. Always null on GitHub, which has no priorities by default.
+    /// which 1 is the highest. Always null on GitHub and GitLab, which have no priorities by default.
     /// </summary>
     public string? Priority { get; }
 
     /// <summary>
-    /// When the item is planned, or null when it is not: the title of the milestone on GitHub, the backslash-separated path of
-    /// the iteration on Azure DevOps.
+    /// When the item is planned, or null when it is not: the title of the milestone on GitHub and GitLab, the backslash-separated
+    /// path of the iteration on Azure DevOps.
     /// </summary>
     public string? Iteration { get; }
 
     /// <summary>
     /// The parts of the product or the teams the item belongs to: at most one on Azure DevOps, which is the backslash-separated
-    /// path of the area. Always empty on GitHub, which only has labels for this.
+    /// path of the area. Always empty on GitHub and GitLab, which only have labels for this.
     /// </summary>
     public IReadOnlyList<string> Areas { get; }
 
-    /// <summary>Who the item is assigned to: logins on GitHub, at most one display name on Azure DevOps.</summary>
+    /// <summary>Who the item is assigned to: logins on GitHub and GitLab, at most one display name on Azure DevOps.</summary>
     public IReadOnlyList<string> Assignees { get; }
 
     /// <summary>When the item was last changed.</summary>
@@ -58,7 +59,8 @@ public interface IWorkItem : IWorkspaceItem
     /// <summary>
     /// Streams the items linked to this one outside the hierarchy, leaving out the ones that can't be read. On GitHub, these
     /// are the issues that block this one or are blocked by it. On Azure DevOps, these are the items behind every other type
-    /// of link, such as related, predecessor or duplicate, except for links to other organizations.
+    /// of link, such as related, predecessor or duplicate, except for links to other organizations. On GitLab, these are the
+    /// linked items, whether they are related, blocking or blocked.
     /// </summary>
     /// <param name="cancellationToken">Cancels the enumeration.</param>
     /// <returns>The related items, requested while enumerating.</returns>
@@ -66,8 +68,8 @@ public interface IWorkItem : IWorkspaceItem
 
     /// <summary>
     /// Streams the pull requests linked to this item, newest first and whatever their state, leaving out the ones that can't
-    /// be read. GitHub does not allow this anonymously, and only links the pull requests that close the issue when merged,
-    /// not every pull request that mentions it.
+    /// be read. GitHub does not allow this anonymously. GitHub and GitLab only link the pull requests that close the issue when
+    /// merged, not every pull request that mentions it.
     /// </summary>
     /// <param name="cancellationToken">Cancels the enumeration.</param>
     /// <returns>The linked pull requests, requested while enumerating.</returns>
