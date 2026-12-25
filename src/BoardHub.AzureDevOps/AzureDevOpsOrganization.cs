@@ -5,8 +5,11 @@ using System.Runtime.CompilerServices;
 
 namespace BoardHub.AzureDevOps;
 
-/// <summary>What the workspaces and items of one organization share. Thread-safe.</summary>
-internal sealed class AzureDevOpsOrganization(WebApiClient api, string name)
+/// <summary>What the workspaces and items of one organization, or collection of a server, share. Thread-safe.</summary>
+/// <param name="api">Sends the requests.</param>
+/// <param name="root">The normalized address of the instance.</param>
+/// <param name="name">The name of the organization or collection.</param>
+internal sealed class AzureDevOpsOrganization(WebApiClient api, Uri root, string name)
 {
     /// <summary>The most work items Azure DevOps returns per request.</summary>
     public const int WorkItemBatchSize = 200;
@@ -17,11 +20,11 @@ internal sealed class AzureDevOpsOrganization(WebApiClient api, string name)
 
     public string Name => name;
 
-    /// <summary>The path of the organization or one of its projects, relative to the host.</summary>
+    /// <summary>The path of the organization or one of its projects, relative to the instance.</summary>
     public string UrlPath(string? project = null) =>
         project is null ? Uri.EscapeDataString(name) : $"{Uri.EscapeDataString(name)}/{Uri.EscapeDataString(project)}";
 
-    public Uri WebUrl(string project, string relativePath = "") => new($"https://dev.azure.com/{UrlPath(project)}{relativePath}");
+    public Uri WebUrl(string project, string relativePath = "") => new(root, UrlPath(project) + relativePath);
 
     /// <summary>Gets the types and their states, which every project can customize.</summary>
     public async Task<List<WorkItemTypeDto>> GetWorkItemTypesAsync(string project, CancellationToken cancellationToken)

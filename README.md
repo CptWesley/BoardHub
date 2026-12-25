@@ -112,6 +112,26 @@ IPlatform platform = new GitLabPlatform(new()
 
 Personal, group and project access tokens all work, and need the `read_api` scope.
 
+## Azure DevOps Server
+
+To read from an Azure DevOps Server instead of dev.azure.com, set its address, without the collection. Azure DevOps Server
+2022.1 or later is required.
+
+```csharp
+IPlatform platform = new AzureDevOpsPlatform(new()
+{
+    BaseAddress = new Uri("https://devops.example.com/tfs"),
+    Authentication = new AzureDevOpsPatAuthentication(token),
+});
+
+// The collection takes the place of the organization
+var workspace = await platform.GetWorkspaceAsync("DefaultCollection/project");
+```
+
+Leave out `/tfs` if the addresses of the server don't have it. Use a personal access token with the scopes Work Items (Read) and
+Code (Read); interactive sign-in only works for dev.azure.com. The server refuses these tokens while IIS Basic Authentication is
+enabled. Searching requires a SQL Server with full-text search, which SQL Server Express may lack.
+
 ## Caching
 
 By default, every request is sent to the vendor. To reuse responses, set the `Cache` option. `PlatformRequestCache` keeps them
@@ -199,4 +219,4 @@ The client ID comes from an app you register once with the vendor. No client sec
   For a self-managed instance, pass its address to `GitLabDeviceFlowAuthentication` as well as to the platform.
 - **Azure DevOps**: a Microsoft Entra app registration with *Allow public client flows* enabled and the delegated Azure
   DevOps permissions `vso.work` and `vso.code`. Without a tenant, any work or school account can sign in, which requires a
-  multitenant registration. Personal Microsoft accounts are not supported.
+  multitenant registration. Personal Microsoft accounts and Azure DevOps Server are not supported.

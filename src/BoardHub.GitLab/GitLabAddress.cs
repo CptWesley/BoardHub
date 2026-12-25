@@ -1,3 +1,5 @@
+using BoardHub.Core.Internal;
+
 namespace BoardHub.GitLab;
 
 /// <summary>Addresses of a GitLab instance, which can be self-managed and live below a path of its host.</summary>
@@ -5,16 +7,8 @@ internal static class GitLabAddress
 {
     private static readonly Uri Default = new("https://gitlab.com/");
 
-    /// <summary>Checks the address of an instance and makes it end with a slash, so that others can be resolved against it.</summary>
-    public static Uri Normalize(Uri? address, string parameterName)
-    {
-        if (address is null)
-            return Default;
-
-        return address.IsAbsoluteUri && (address.Scheme == Uri.UriSchemeHttps || address.Scheme == Uri.UriSchemeHttp)
-            ? new Uri(address.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/")
-            : throw new ArgumentException($"'{address}' is not an absolute HTTP address.", parameterName);
-    }
+    /// <summary>Checks and normalizes the address of an instance; null for gitlab.com.</summary>
+    public static Uri Normalize(Uri? address, string parameterName) => Parsing.BaseAddress(address ?? Default, parameterName);
 
     /// <summary>
     /// Gets the path of the project or group from the address of an item in it, such as

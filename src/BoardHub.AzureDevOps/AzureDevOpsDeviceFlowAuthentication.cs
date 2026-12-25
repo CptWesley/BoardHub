@@ -6,7 +6,8 @@ namespace BoardHub.AzureDevOps;
 /// <summary>
 /// Lets a user sign in to Microsoft Entra with a browser on any device. The first request asks for it and waits until
 /// the user is done; so does a later one when the session has ended and can't be renewed. Tokens are only kept in memory,
-/// so share one instance between platforms. Personal Microsoft accounts are not supported; use a personal access token.
+/// so share one instance between platforms. Personal Microsoft accounts and Azure DevOps Server are not supported; use a
+/// personal access token.
 /// </summary>
 public sealed class AzureDevOpsDeviceFlowAuthentication : IAzureDevOpsAuthentication
 {
