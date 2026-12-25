@@ -86,7 +86,7 @@ public class AzureDevOpsTests
         var workspace = await GetWorkspaceAsync();
         _server.On(Query, Ids([2])).On(Batch, List([Item(2, "Epic", "Done")]));
 
-        var found = await workspace.SearchWorkItemsAsync(" \"NHG  can't\" - nhg", WorkItemState.Closed, Token).ToListAsync(Token);
+        var found = await workspace.SearchWorkItemsAsync(" \"NHG*  *can't\" - * nhg", WorkItemState.Closed, Token).ToListAsync(Token);
 
         Assert.Equal("2", Assert.Single(found).Id);
         static string Condition(string word) =>
