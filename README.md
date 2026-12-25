@@ -117,7 +117,7 @@ vendor supports it; once that is no longer possible, the next request shows a ne
 users sign in again after a restart.
 
 Set the `TimeProvider` option of the platform to replace the system clock that decides when tokens are renewed and how long to
-wait between checks whether the user is done, for example in tests.
+wait between checks whether the user is done, for example in tests. Custom authentication gets the same clock with every request.
 
 The client ID comes from an app you register once with the vendor. No client secret is needed.
 

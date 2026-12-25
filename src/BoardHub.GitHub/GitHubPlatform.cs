@@ -29,12 +29,7 @@ public sealed class GitHubPlatform : IPlatform
         {
             request.Headers.UserAgent.ParseAdd("BoardHub");
             request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
-            return authentication switch
-            {
-                null => Task.CompletedTask,
-                GitHubDeviceFlowAuthentication deviceFlow => deviceFlow.AuthenticateAsync(request, timeProvider, cancellationToken),
-                _ => authentication.AuthenticateAsync(request, cancellationToken),
-            };
+            return authentication?.AuthenticateAsync(request, timeProvider, cancellationToken) ?? Task.CompletedTask;
         }
     }
 

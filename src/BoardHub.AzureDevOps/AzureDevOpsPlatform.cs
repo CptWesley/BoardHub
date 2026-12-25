@@ -26,12 +26,7 @@ public sealed class AzureDevOpsPlatform : IPlatform
             new Uri("https://dev.azure.com/"), JsonOptions, PrepareRequestAsync, createClient, options?.Cache);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            authentication switch
-            {
-                null => Task.CompletedTask,
-                AzureDevOpsDeviceFlowAuthentication deviceFlow => deviceFlow.AuthenticateAsync(request, timeProvider, cancellationToken),
-                _ => authentication.AuthenticateAsync(request, cancellationToken),
-            };
+            authentication?.AuthenticateAsync(request, timeProvider, cancellationToken) ?? Task.CompletedTask;
     }
 
     /// <inheritdoc/>

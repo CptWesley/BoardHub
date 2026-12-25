@@ -44,10 +44,6 @@ public sealed class GitHubDeviceFlowAuthentication : IGitHubAuthentication
     }
 
     /// <inheritdoc/>
-    public Task AuthenticateAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        AuthenticateAsync(request, TimeProvider.System, cancellationToken);
-
-    /// <summary>Lets a platform supply its own clock, as this instance can be shared between platforms.</summary>
-    internal Task AuthenticateAsync(HttpRequestMessage request, TimeProvider timeProvider, CancellationToken cancellationToken) =>
+    public Task AuthenticateAsync(HttpRequestMessage request, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         _flow.AuthenticateAsync(request, timeProvider, cancellationToken);
 }

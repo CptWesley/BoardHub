@@ -31,7 +31,7 @@ public class DeviceFlowTests
         return Task.CompletedTask;
     }
 
-    private async Task<string?> AuthenticateAsync(GitHubDeviceFlowAuthentication authentication)
+    private async Task<string?> AuthenticateAsync(IGitHubAuthentication authentication)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/");
         await authentication.AuthenticateAsync(request, _time, Token);
