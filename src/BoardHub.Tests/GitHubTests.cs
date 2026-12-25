@@ -371,6 +371,76 @@ public class GitHubTests
         Assert.Null(Assert.Single(_server.Requests).Authorization);
     }
 
+    [Theory]
+    [InlineData("https://github.example")]
+    [InlineData("https://github.example/api/v3/")]
+    public async Task Server_ReadsTheHierarchyWithGraphQL(string address)
+    {
+        const string api = "/api/v3/repos";
+        static string ServerIssue(int number, string repository = "o/r") =>
+            Issue(number, repository: repository).Replace("https://api.github.com/", "https://github.example/api/v3/");
+        _server
+            .On($"GET {api}/o/r", """{"full_name":"o/r","name":"r","html_url":"https://github.example/o/r"}""")
+            .On($"GET {api}/o/r/issues/1", ServerIssue(1))
+            .On("POST /api/graphql", """{"data":{"repository":{"issue":{"parent":null}}}}""")
+            .On("POST /api/graphql", """
+                {"data":{"repository":{"issue":{"subIssues":{"nodes":[{"number":7,"repository":{"nameWithOwner":"o/other"}},null]}}}}}
+                """)
+            .On($"GET {api}/o/other/issues/7", ServerIssue(7, "o/other"))
+            .On("POST /api/graphql", """
+                {"data":{"repository":{"issue":{"parent":{"number":1,"repository":{"nameWithOwner":"o/r"}}}}}}
+                """)
+            .On($"GET {api}/o/r/issues/1", ServerIssue(1));
+        var platform = new GitHubPlatform(new() { BaseAddress = new Uri(address) }, _server.CreateClient);
+
+        var workspace = (await platform.GetWorkspaceAsync("o/r", Token))!;
+        var root = (await workspace.GetWorkItemAsync("1", Token))!;
+        var parent = await root.GetParentAsync(Token);
+        var child = Assert.Single(await root.GetChildrenAsync(Token).ToListAsync(Token));
+
+        Assert.Null(parent);
+        Assert.Equal("o/r", root.WorkspacePath);
+        Assert.Equal("o/other", child.WorkspacePath);
+        Assert.Equal("1", (await child.GetParentAsync(Token))!.Id);
+        Assert.All(_server.Hosts, host => Assert.Equal("github.example", host));
+        var queries = _server.Requests.Where(request => request.Request == "POST /api/graphql").Select(request => request.Body!).ToList();
+        Assert.Contains("issue(number: $number) { parent { number repository { nameWithOwner } } }", queries[0]);
+        Assert.Contains("issue(number: $number) { subIssues(first: 100) { nodes { number repository { nameWithOwner } } } }", queries[1]);
+    }
+
+    [Fact]
+    public async Task Server_ReportsAnUnreadableHierarchy()
+    {
+        var issue = Issue(1).Replace("https://api.github.com/", "https://github.example/api/v3/");
+        _server
+            .On("GET /api/v3/repos/o/r", Repository)
+            .On("GET /api/v3/repos/o/r/issues/1", issue)
+            .On("POST /api/graphql", """{"data":{"repository":{"issue":null}},"errors":[{"message":"Could not resolve"}]}""");
+        var platform = new GitHubPlatform(new() { BaseAddress = new Uri("https://github.example") }, _server.CreateClient);
+
+        var workspace = (await platform.GetWorkspaceAsync("o/r", Token))!;
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+
+        await Assert.ThrowsAsync<PlatformException>(() => item.GetParentAsync(Token));
+    }
+
+    [Fact]
+    public async Task AddressOfGitHubItself_UsesItsSeparateApiHost()
+    {
+        _server.On("GET /repos/o/r", Repository);
+        var platform = new GitHubPlatform(new() { BaseAddress = new Uri("https://github.com") }, _server.CreateClient);
+
+        Assert.NotNull(await platform.GetWorkspaceAsync("o/r", Token));
+        Assert.Equal("api.github.com", Assert.Single(_server.Hosts));
+    }
+
+    [Fact]
+    public void InvalidAddress_IsRejected()
+    {
+        Assert.Throws<ArgumentException>(() => new GitHubPlatform(new() { BaseAddress = new Uri("ftp://github.example") }));
+        Assert.Throws<ArgumentException>(() => new GitHubPlatform(new() { BaseAddress = new Uri("github.example", UriKind.Relative) }));
+    }
+
     [Fact]
     public async Task RenamedRepository_IsFollowedWithCredentials()
     {

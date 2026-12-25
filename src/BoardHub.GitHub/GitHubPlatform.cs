@@ -4,7 +4,10 @@ using System.Text.Json;
 
 namespace BoardHub.GitHub;
 
-/// <summary>Reads issues and pull requests from github.com. Workspaces are repositories: "owner/repository".</summary>
+/// <summary>
+/// Reads issues and pull requests from github.com or a GitHub Enterprise Server. Workspaces are repositories:
+/// "owner/repository".
+/// </summary>
 public sealed class GitHubPlatform : IPlatform
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
@@ -12,7 +15,8 @@ public sealed class GitHubPlatform : IPlatform
     private readonly WebApiClient _api;
 
     /// <summary>Initializes a new instance of the <see cref="GitHubPlatform"/> class.</summary>
-    /// <param name="options">The options; null for the defaults, which give anonymous access without a cache.</param>
+    /// <param name="options">The options; null for the defaults, which give anonymous access to github.com without a cache.</param>
+    /// <exception cref="ArgumentException">The base address is not an absolute HTTP address.</exception>
     public GitHubPlatform(GitHubPlatformOptions? options = null)
         : this(options, SharedHttpClientFactory.CreateClient)
     {
@@ -22,8 +26,8 @@ public sealed class GitHubPlatform : IPlatform
     {
         var authentication = options?.Authentication;
         var timeProvider = options?.TimeProvider ?? TimeProvider.System;
-        _api = new WebApiClient(
-            new Uri("https://api.github.com/"), JsonOptions, PrepareRequestAsync, createClient, timeProvider, options?.Cache);
+        var address = GitHubAddress.GetApi(GitHubAddress.Normalize(options?.BaseAddress, nameof(options)));
+        _api = new WebApiClient(address, JsonOptions, PrepareRequestAsync, createClient, timeProvider, options?.Cache);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

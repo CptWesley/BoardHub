@@ -98,6 +98,22 @@ periodically so that DNS changes are picked up.
 | Related items  | Issue dependencies                           | Linked items                          | All other work item links       |
 | `IDiscussion`  | Comment, review summary or review thread     | Comment or thread, not system notes   | Comment or pull request thread  |
 
+## GitHub Enterprise Server
+
+To read from a GitHub Enterprise Server instead of github.com, set its address. GitHub Enterprise Server 3.19 or later is
+required.
+
+```csharp
+IPlatform platform = new GitHubPlatform(new()
+{
+    BaseAddress = new Uri("https://github.example.com"),
+    Authentication = new GitHubPatAuthentication(token),
+});
+```
+
+Use the address of the website, not that of the API. Parents and children of issues come from the GraphQL API on a server, so
+unlike on github.com, they require authentication. GitHub Enterprise Cloud with data residency, on ghe.com, is not supported.
+
 ## Self-managed GitLab
 
 To read from another instance than gitlab.com, set its address. GitLab 18.9 or later is required, in any edition.
@@ -214,7 +230,8 @@ The client ID comes from an app you register once with the vendor. No client sec
 
 - **GitHub**: a GitHub App (recommended) or OAuth app, with *Enable Device Flow* checked. Give a GitHub App read-only access
   to Issues and Pull requests, and install it on the repositories to read. An OAuth app requests the `repo` scope by
-  default, which includes write access, as GitHub has no read-only scope for private repositories.
+  default, which includes write access, as GitHub has no read-only scope for private repositories. For a GitHub Enterprise
+  Server, register the app on the server, and pass its address to `GitHubDeviceFlowAuthentication` as well as to the platform.
 - **GitLab**: an OAuth application of a user, group or instance with the `read_api` scope, and with *Confidential* unchecked.
   For a self-managed instance, pass its address to `GitLabDeviceFlowAuthentication` as well as to the platform.
 - **Azure DevOps**: a Microsoft Entra app registration with *Allow public client flows* enabled and the delegated Azure

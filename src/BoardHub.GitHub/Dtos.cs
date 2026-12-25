@@ -128,6 +128,11 @@ internal sealed class IssueLinksDto
 {
     [JsonPropertyName("closedByPullRequestsReferences")]
     public LinkConnectionDto? ClosedByPullRequestsReferences { get; set; }
+
+    [JsonPropertyName("subIssues")]
+    public LinkConnectionDto? SubIssues { get; set; }
+
+    public LinkDto? Parent { get; set; }
 }
 
 internal sealed class LinkConnectionDto

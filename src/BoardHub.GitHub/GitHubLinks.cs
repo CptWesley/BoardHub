@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 namespace BoardHub.GitHub;
 
 /// <summary>
-/// Finds which issues and pull requests are linked. The REST API does not expose that, so this asks GraphQL; the contents of
-/// the linked items still come from REST.
+/// Finds which issues and pull requests are linked. The REST API does not expose that, or not on every instance, so this asks
+/// GraphQL; the contents of the linked items still come from REST.
 /// </summary>
 internal static class GitHubLinks
 {
@@ -21,7 +21,9 @@ internal static class GitHubLinks
         TimeSpan.FromSeconds(1));
 
     // 100 is the most GitHub returns per page; no realistic issue or pull request has more links than that.
-    private const string Nodes = "{ nodes { number repository { nameWithOwner } } }";
+    private const string Nodes = $"{{ nodes {Link} }}";
+
+    private const string Link = "{ number repository { nameWithOwner } }";
 
     /// <summary>
     /// Finds the references in the message of a commit that close an issue. GitHub does not expose these. They can also refer
@@ -45,7 +47,7 @@ internal static class GitHubLinks
             workspacePath,
             number,
             $"pullRequest(number: $number) {{ closingIssuesReferences(first: 100) {Nodes} }}",
-            repository => repository.PullRequest?.ClosingIssuesReferences,
+            repository => repository.PullRequest?.ClosingIssuesReferences?.Nodes,
             cancellationToken);
 
     /// <summary>Gets the pull requests that close an issue when merged. GitHub leaves out merged and closed ones by default.</summary>
@@ -56,7 +58,29 @@ internal static class GitHubLinks
             workspacePath,
             number,
             $"issue(number: $number) {{ closedByPullRequestsReferences(first: 100, includeClosedPrs: true) {Nodes} }}",
-            repository => repository.Issue?.ClosedByPullRequestsReferences,
+            repository => repository.Issue?.ClosedByPullRequestsReferences?.Nodes,
+            cancellationToken);
+
+    /// <summary>Gets the parent of an issue, or nothing when it has none.</summary>
+    public static Task<IReadOnlyList<LinkDto>> GetParentAsync(
+        WebApiClient api, string workspacePath, int number, CancellationToken cancellationToken) =>
+        QueryAsync(
+            api,
+            workspacePath,
+            number,
+            $"issue(number: $number) {{ parent {Link} }}",
+            repository => repository.Issue is { } issue ? [issue.Parent] : null,
+            cancellationToken);
+
+    /// <summary>Gets the sub-issues of an issue, of which GitHub allows at most 100.</summary>
+    public static Task<IReadOnlyList<LinkDto>> GetSubIssuesAsync(
+        WebApiClient api, string workspacePath, int number, CancellationToken cancellationToken) =>
+        QueryAsync(
+            api,
+            workspacePath,
+            number,
+            $"issue(number: $number) {{ subIssues(first: 100) {Nodes} }}",
+            repository => repository.Issue?.SubIssues?.Nodes,
             cancellationToken);
 
     private static async Task<IReadOnlyList<LinkDto>> QueryAsync(
@@ -64,7 +88,7 @@ internal static class GitHubLinks
         string workspacePath,
         int number,
         string selection,
-        Func<LinksRepositoryDto, LinkConnectionDto?> getLinks,
+        Func<LinksRepositoryDto, List<LinkDto?>?> getLinks,
         CancellationToken cancellationToken)
     {
         var query = $$"""
@@ -73,8 +97,10 @@ internal static class GitHubLinks
             }
             """;
         var (owner, name) = Parsing.WorkspacePath(workspacePath, "owner/repository");
+
+        // Next to the REST API on a server, "/api/v3/" and "/api/graphql". On github.com, REST is at the root, which has no parent.
         var response = await api.PostAsync<LinksResponseDto>(
-            "graphql",
+            "../graphql",
             new { query, variables = new { owner, name, number } },
             cancellationToken,
             isCacheable: response => FindLinks(response) is not null).ConfigureAwait(false);
@@ -86,6 +112,6 @@ internal static class GitHubLinks
 
         // GraphQL reports failures in a successful response. Items that can't be read are null, next to an error for each.
         List<LinkDto?>? FindLinks(LinksResponseDto response) =>
-            response.Data?.Repository is { } repository ? getLinks(repository)?.Nodes : null;
+            response.Data?.Repository is { } repository ? getLinks(repository) : null;
     }
 }
