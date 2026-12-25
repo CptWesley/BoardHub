@@ -13,14 +13,18 @@ public sealed class AzureDevOpsPlatform : IPlatform
 
     /// <summary>Initializes a new instance of the <see cref="AzureDevOpsPlatform"/> class.</summary>
     /// <param name="authentication">Authenticates the requests; null for anonymous access, which only reaches public projects.</param>
-    public AzureDevOpsPlatform(IAzureDevOpsAuthentication? authentication = null)
-        : this(authentication, SharedHttpClientFactory.CreateClient)
+    /// <param name="cache">Keeps responses to avoid repeated requests; null to send every request.</param>
+    public AzureDevOpsPlatform(IAzureDevOpsAuthentication? authentication = null, IPlatformRequestCache? cache = null)
+        : this(authentication, SharedHttpClientFactory.CreateClient, cache)
     {
     }
 
-    internal AzureDevOpsPlatform(IAzureDevOpsAuthentication? authentication, Func<HttpClient> createClient)
+    internal AzureDevOpsPlatform(
+        IAzureDevOpsAuthentication? authentication,
+        Func<HttpClient> createClient,
+        IPlatformRequestCache? cache = null)
     {
-        _api = new WebApiClient(new Uri("https://dev.azure.com/"), JsonOptions, PrepareRequestAsync, createClient);
+        _api = new WebApiClient(new Uri("https://dev.azure.com/"), JsonOptions, PrepareRequestAsync, createClient, cache);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             authentication?.AuthenticateAsync(request, cancellationToken) ?? Task.CompletedTask;

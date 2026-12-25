@@ -15,14 +15,18 @@ public sealed class GitHubPlatform : IPlatform
     /// <param name="authentication">
     /// Authenticates the requests; null for anonymous access, which only reaches public repositories and has a low rate limit.
     /// </param>
-    public GitHubPlatform(IGitHubAuthentication? authentication = null)
-        : this(authentication, SharedHttpClientFactory.CreateClient)
+    /// <param name="cache">Keeps responses to avoid repeated requests; null to send every request.</param>
+    public GitHubPlatform(IGitHubAuthentication? authentication = null, IPlatformRequestCache? cache = null)
+        : this(authentication, SharedHttpClientFactory.CreateClient, cache)
     {
     }
 
-    internal GitHubPlatform(IGitHubAuthentication? authentication, Func<HttpClient> createClient)
+    internal GitHubPlatform(
+        IGitHubAuthentication? authentication,
+        Func<HttpClient> createClient,
+        IPlatformRequestCache? cache = null)
     {
-        _api = new WebApiClient(new Uri("https://api.github.com/"), JsonOptions, PrepareRequestAsync, createClient);
+        _api = new WebApiClient(new Uri("https://api.github.com/"), JsonOptions, PrepareRequestAsync, createClient, cache);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

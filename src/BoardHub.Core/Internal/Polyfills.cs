@@ -19,12 +19,6 @@ internal static class Polyfills
             cancellationToken.ThrowIfCancellationRequested();
             return content.ReadAsStringAsync();
         }
-
-        public Task<Stream> ReadAsStreamAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return content.ReadAsStreamAsync();
-        }
     }
 #endif
 }

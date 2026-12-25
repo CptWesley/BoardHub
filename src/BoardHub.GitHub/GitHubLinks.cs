@@ -49,13 +49,18 @@ internal static class GitHubLinks
             """;
         var (owner, name) = Parsing.WorkspacePath(workspacePath, "owner/repository");
         var response = await api.PostAsync<LinksResponseDto>(
-            "graphql", new { query, variables = new { owner, name, number } }, cancellationToken).ConfigureAwait(false);
+            "graphql",
+            new { query, variables = new { owner, name, number } },
+            cancellationToken,
+            isCacheable: response => FindLinks(response) is not null).ConfigureAwait(false);
 
-        // GraphQL reports failures in a successful response. Items that can't be read are null, next to an error for each.
-        var links = response.Data?.Repository is { } repository ? getLinks(repository)?.Nodes : null;
-        return links is not null
+        return FindLinks(response) is { } links
             ? [.. links.OfType<LinkDto>()]
             : throw new PlatformException(
                 $"GitHub did not return the linked items: {response.Errors?.FirstOrDefault()?.Message ?? "no details"}");
+
+        // GraphQL reports failures in a successful response. Items that can't be read are null, next to an error for each.
+        List<LinkDto?>? FindLinks(LinksResponseDto response) =>
+            response.Data?.Repository is { } repository ? getLinks(repository)?.Nodes : null;
     }
 }

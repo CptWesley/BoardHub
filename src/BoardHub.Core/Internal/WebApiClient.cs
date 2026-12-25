@@ -10,34 +10,48 @@ namespace BoardHub.Core.Internal;
 /// <param name="jsonOptions">How to read and write bodies.</param>
 /// <param name="prepareRequest">Adds the credentials and vendor-specific headers to a request.</param>
 /// <param name="createClient">Creates a client for a single request.</param>
+/// <param name="cache">Keeps successful responses; null to send every request.</param>
 internal sealed class WebApiClient(
     Uri baseAddress,
     JsonSerializerOptions jsonOptions,
     Func<HttpRequestMessage, CancellationToken, Task> prepareRequest,
-    Func<HttpClient> createClient)
+    Func<HttpClient> createClient,
+    IPlatformRequestCache? cache = null)
 {
     private const int MaxRedirects = 5;
 
     public async Task<T> GetAsync<T>(string uri, CancellationToken cancellationToken) where T : class
     {
-        using var response = await SendAsync(HttpMethod.Get, uri, null, cancellationToken).ConfigureAwait(false);
-        return await ReadAsync<T>(response, cancellationToken).ConfigureAwait(false);
+        var (body, _) = await RequestAsync<T>(HttpMethod.Get, uri, null, null, cancellationToken).ConfigureAwait(false);
+        return body;
     }
 
     /// <summary>Like <see cref="GetAsync"/>, but returns null when the resource does not exist.</summary>
     public async Task<T?> FindAsync<T>(string uri, CancellationToken cancellationToken) where T : class
     {
+        var key = GetCacheKey(HttpMethod.Get, uri, null);
+        if (await FindCachedAsync<T>(key, cancellationToken).ConfigureAwait(false) is { } cached)
+            return cached.Body;
+
         using var response = await SendAsync(HttpMethod.Get, uri, null, cancellationToken).ConfigureAwait(false);
-        return response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone
-            ? null
-            : await ReadAsync<T>(response, cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+            return null;
+
+        var (body, _) = await ReadAsync<T>(response, key, null, cancellationToken).ConfigureAwait(false);
+        return body;
     }
 
-    public async Task<T> PostAsync<T>(string uri, object body, CancellationToken cancellationToken) where T : class
+    /// <summary>Sends a query. Everything that is posted must be read-only, as the response can come from the cache.</summary>
+    /// <param name="uri">Where to send the query.</param>
+    /// <param name="body">The query, which is serialized as JSON.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <param name="isCacheable">Recognizes failures that are reported in a successful response; null when there are none.</param>
+    public async Task<T> PostAsync<T>(
+        string uri, object body, CancellationToken cancellationToken, Func<T, bool>? isCacheable = null) where T : class
     {
         var json = JsonSerializer.Serialize(body, jsonOptions);
-        using var response = await SendAsync(HttpMethod.Post, uri, json, cancellationToken).ConfigureAwait(false);
-        return await ReadAsync<T>(response, cancellationToken).ConfigureAwait(false);
+        var (result, _) = await RequestAsync(HttpMethod.Post, uri, json, isCacheable, cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     /// <summary>Streams the elements of all pages, following the "next" links in the Link header.</summary>
@@ -45,13 +59,7 @@ internal sealed class WebApiClient(
     {
         for (string? next = uri; next is not null;)
         {
-            List<T> page;
-            using (var response = await SendAsync(HttpMethod.Get, next, null, cancellationToken).ConfigureAwait(false))
-            {
-                page = await ReadAsync<List<T>>(response, cancellationToken).ConfigureAwait(false);
-                next = GetNextPage(response);
-            }
-
+            (var page, next) = await RequestAsync<List<T>>(HttpMethod.Get, next, null, null, cancellationToken).ConfigureAwait(false);
             foreach (var item in page)
                 yield return item;
         }
@@ -63,6 +71,33 @@ internal sealed class WebApiClient(
         await foreach (var item in GetPagedAsync<T>(uri, cancellationToken).ConfigureAwait(false))
             items.Add(item);
         return items;
+    }
+
+    private async Task<(T Body, string? NextPage)> RequestAsync<T>(
+        HttpMethod method, string uri, string? json, Func<T, bool>? isCacheable, CancellationToken cancellationToken) where T : class
+    {
+        var key = GetCacheKey(method, uri, json);
+        if (await FindCachedAsync<T>(key, cancellationToken).ConfigureAwait(false) is { } cached)
+            return cached;
+
+        using var response = await SendAsync(method, uri, json, cancellationToken).ConfigureAwait(false);
+        return await ReadAsync(response, key, isCacheable, cancellationToken).ConfigureAwait(false);
+    }
+
+    private string GetCacheKey(HttpMethod method, string uri, string? json)
+    {
+        var key = $"{method} {new Uri(baseAddress, uri).AbsoluteUri}";
+        return json is null ? key : $"{key}\n{json}";
+    }
+
+    // Cached responses consist of the link to the next page, which can be empty, a line break and the body.
+    private async Task<(T Body, string? NextPage)?> FindCachedAsync<T>(string key, CancellationToken cancellationToken) where T : class
+    {
+        if (cache is null || await cache.GetAsync(key, cancellationToken).ConfigureAwait(false) is not { } cached)
+            return null;
+
+        var separator = cached.IndexOf('\n');
+        return (Deserialize<T>(cached.Substring(separator + 1), null), separator > 0 ? cached.Substring(0, separator) : null);
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string uri, string? json, CancellationToken cancellationToken)
@@ -105,7 +140,9 @@ internal sealed class WebApiClient(
     private bool IsSameOrigin(Uri uri) =>
         Uri.Compare(uri, baseAddress, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
 
-    private async Task<T> ReadAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken) where T : class
+    /// <summary>Reads a response, and caches it once it has turned out to be usable.</summary>
+    private async Task<(T Body, string? NextPage)> ReadAsync<T>(
+        HttpResponseMessage response, string key, Func<T, bool>? isCacheable, CancellationToken cancellationToken) where T : class
     {
         var isJson = response.Content?.Headers.ContentType?.MediaType?.EndsWith("json", StringComparison.OrdinalIgnoreCase) == true;
         if (!response.IsSuccessStatusCode)
@@ -124,15 +161,24 @@ internal sealed class WebApiClient(
                 response.StatusCode);
         }
 
+        var json = await response.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var body = Deserialize<T>(json, response.StatusCode);
+        var nextPage = GetNextPage(response);
+        if (cache is not null && isCacheable?.Invoke(body) != false)
+            await cache.SetAsync(key, $"{nextPage}\n{json}", cancellationToken).ConfigureAwait(false);
+        return (body, nextPage);
+    }
+
+    private T Deserialize<T>(string json, HttpStatusCode? status) where T : class
+    {
         try
         {
-            using var stream = await response.Content!.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            return await JsonSerializer.DeserializeAsync<T>(stream, jsonOptions, cancellationToken).ConfigureAwait(false)
-                ?? throw new PlatformException($"{baseAddress.Host} responded with an empty document.", response.StatusCode);
+            return JsonSerializer.Deserialize<T>(json, jsonOptions)
+                ?? throw new PlatformException($"{baseAddress.Host} responded with an empty document.", status);
         }
         catch (JsonException exception)
         {
-            throw new PlatformException($"{baseAddress.Host} responded with unexpected JSON.", response.StatusCode, exception);
+            throw new PlatformException($"{baseAddress.Host} responded with unexpected JSON.", status, exception);
         }
     }
 

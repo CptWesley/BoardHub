@@ -60,6 +60,33 @@ periodically so that DNS changes are picked up.
 | Related items  | Issue dependencies                           | All other work item links       |
 | `IDiscussion`  | Comment, review summary or review thread     | Comment or pull request thread  |
 
+## Caching
+
+By default, every request is sent to the vendor. To reuse responses, implement `IPlatformRequestCache` on top of any storage
+and pass it to the platform. For example, with `IMemoryCache` from the `Microsoft.Extensions.Caching.Memory` package:
+
+```csharp
+class PlatformRequestCache(IMemoryCache cache) : IPlatformRequestCache
+{
+    public Task<string?> GetAsync(string key, CancellationToken cancellationToken) =>
+        Task.FromResult(cache.Get<string>(key));
+
+    public Task SetAsync(string key, string response, CancellationToken cancellationToken)
+    {
+        cache.Set(key, response, TimeSpan.FromMinutes(5));
+        return Task.CompletedTask;
+    }
+}
+
+IPlatform platform = new GitHubPlatform(new GitHubPatAuthentication(token), new PlatformRequestCache(memoryCache));
+```
+
+The cache decides how long responses are kept, and thus how outdated the results can be. Only successful responses are
+stored, so failures and items that don't exist are requested again. Requests for signing in never go through the cache.
+
+Keys contain the host, so one cache can serve several vendors, but they do not tell users apart. **Use a separate cache or key
+prefix per user**, or users can get to see what only others have access to.
+
 ## Interactive sign-in
 
 Instead of supplying a personal access token, users can sign in with a browser, on this or any other device:
