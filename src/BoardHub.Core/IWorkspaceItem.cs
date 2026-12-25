@@ -6,7 +6,10 @@ public interface IWorkspaceItem
     /// <summary>The identifier of the item, unique per type of item within its workspace.</summary>
     public string Id { get; }
 
-    /// <summary>The path of the workspace the item lives in. Related items can live in different workspaces.</summary>
+    /// <summary>
+    /// The path of the workspace the item lives in. Related items can live in different workspaces. On Azure DevOps, this is
+    /// always the project, also for items from the workspace of a repository.
+    /// </summary>
     public string WorkspacePath { get; }
 
     /// <summary>The title of the item.</summary>

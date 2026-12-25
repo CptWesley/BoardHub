@@ -1,6 +1,10 @@
 namespace BoardHub.Core;
 
-/// <summary>A container of work items and pull requests: a GitHub repository or an Azure DevOps project.</summary>
+/// <summary>
+/// A container of work items and pull requests: a GitHub repository, an Azure DevOps project or a repository in such a project.
+/// Work items on Azure DevOps belong to the project, so a repository there has all work items of its project, but only its own
+/// pull requests.
+/// </summary>
 public interface IWorkspace
 {
     /// <summary>The path that <see cref="IPlatform.GetWorkspaceAsync"/> accepts.</summary>

@@ -4,7 +4,11 @@ using System.Runtime.CompilerServices;
 
 namespace BoardHub.AzureDevOps;
 
-internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization, ProjectDto project) : IWorkspace
+/// <summary>
+/// A project, or one of its repositories. Work items belong to projects, so a repository only narrows down the pull requests.
+/// </summary>
+internal sealed class AzureDevOpsWorkspace(
+    AzureDevOpsOrganization organization, ProjectDto project, RepositoryDto? repository = null) : IWorkspace
 {
     private const int PullRequestPageSize = 100;
 
@@ -14,13 +18,17 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
     /// <summary>Descriptions in lists of pull requests are cut off at this length.</summary>
     private const int ListedDescriptionLength = 400;
 
-    public string Path => $"{organization.Name}/{project.Name}";
+    public string Path => repository is null
+        ? $"{organization.Name}/{project.Name}"
+        : $"{organization.Name}/{project.Name}/{repository.Name}";
 
-    public string Name => project.Name;
+    public string Name => repository?.Name ?? project.Name;
 
-    public string? Description => project.Description;
+    // Repositories don't have a description.
+    public string? Description => repository is null ? project.Description : null;
 
-    public Uri Url { get; } = organization.WebUrl(project.Name);
+    public Uri Url { get; } = organization.WebUrl(
+        project.Name, repository is null ? string.Empty : $"/_git/{Uri.EscapeDataString(repository.Name)}");
 
     private string ApiPath => $"{organization.UrlPath(project.Name)}/_apis";
 
@@ -89,10 +97,11 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
             _ => "all",
         };
 
+        var scope = repository is null ? string.Empty : $"/repositories/{repository.Id}";
         for (var skip = 0; ;)
         {
             var page = await organization.Api.GetAsync<ListDto<PullRequestDto>>(
-                $"{ApiPath}/git/pullrequests?searchCriteria.status={status}&$top={PullRequestPageSize}&$skip={skip}&api-version=7.1",
+                $"{ApiPath}/git{scope}/pullrequests?searchCriteria.status={status}&$top={PullRequestPageSize}&$skip={skip}&api-version=7.1",
                 cancellationToken).ConfigureAwait(false);
 
             foreach (var listed in page.Value)
@@ -108,7 +117,9 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
     public async Task<IPullRequest?> GetPullRequestAsync(string id, CancellationToken cancellationToken = default)
     {
         var pull = await FindPullRequestAsync(Parsing.ItemNumber(id), cancellationToken).ConfigureAwait(false);
-        return pull is null ? null : new AzureDevOpsPullRequest(organization, project, pull);
+        return pull is null || (repository is not null && pull.Repository.Id != repository.Id)
+            ? null
+            : new AzureDevOpsPullRequest(organization, project, pull);
     }
 
     // Not an iterator itself, so that an invalid hash is reported right away instead of when enumerating.
@@ -116,7 +127,9 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
         // Azure DevOps rejects anything but full SHA-1 hashes.
         FindPullRequestsByCommitAsync(Parsing.CommitHash(commitHash, 40, 40), cancellationToken);
 
-    /// <summary>Azure DevOps can only look up commits per repository, so this asks every repository in the project.</summary>
+    /// <summary>
+    /// Azure DevOps can only look up commits per repository, so without one, this asks every repository in the project.
+    /// </summary>
     private async IAsyncEnumerable<IPullRequest> FindPullRequestsByCommitAsync(
         string hash,
         [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -124,11 +137,7 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
         string[] items = [hash];
         var body = new { queries = new[] { new { type = "commit", items }, new { type = "lastMergeCommit", items } } };
 
-        var repositories = await organization.Api.GetAsync<ListDto<RepositoryDto>>(
-            $"{ApiPath}/git/repositories?api-version=7.1", cancellationToken).ConfigureAwait(false);
-
-        // Azure DevOps lists disabled repositories, but responds to requests for them as if they don't exist.
-        var ids = repositories.Value.Where(repository => !repository.IsDisabled).Select(repository => repository.Id).ToList();
+        var ids = repository is null ? await GetRepositoryIdsAsync(cancellationToken).ConfigureAwait(false) : [repository.Id];
         var found = new Dictionary<int, PullRequestDto>();
         for (var offset = 0; offset < ids.Count; offset += MaxConcurrentQueries)
         {
@@ -143,6 +152,15 @@ internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization,
 
         foreach (var pull in found.Values.OrderByDescending(pull => pull.PullRequestId))
             yield return await CreatePullRequestAsync(pull, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<List<string>> GetRepositoryIdsAsync(CancellationToken cancellationToken)
+    {
+        var repositories = await organization.Api.GetAsync<ListDto<RepositoryDto>>(
+            $"{ApiPath}/git/repositories?api-version=7.1", cancellationToken).ConfigureAwait(false);
+
+        // Azure DevOps lists disabled repositories, but responds to requests for them as if they don't exist.
+        return [.. repositories.Value.Where(listed => !listed.IsDisabled).Select(listed => listed.Id)];
     }
 
     private async Task<IPullRequest> CreatePullRequestAsync(PullRequestDto listed, CancellationToken cancellationToken)

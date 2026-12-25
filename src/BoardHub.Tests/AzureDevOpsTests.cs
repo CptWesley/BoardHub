@@ -266,6 +266,60 @@ public class AzureDevOpsTests
     }
 
     [Fact]
+    public async Task RepositoryWorkspace_HasOwnPullRequestsAndWorkItemsOfProject()
+    {
+        static string Pull(int id, string repository) => $$"""
+            {"pullRequestId":{{id}},"title":"p","status":"active","creationDate":"2026-01-01T00:00:00Z",
+             "sourceRefName":"refs/heads/x","targetRefName":"refs/heads/main","repository":{"id":"{{repository}}","name":"{{repository}}"}
+            }
+            """;
+        const string hash = "0123456789abcdef0123456789abcdef01234567";
+        const string git = "/org/My%20Project/_apis/git";
+        _server
+            .On($"GET {git}/repositories/my%20repo?api-version=7.1", """{"id":"guid","name":"My Repo","project":{"name":"My Project","description":"d"}}""")
+            .On("GET /org/My%20Project/_apis/wit/workitemtypes?api-version=7.1", Types)
+            .On($"GET {git}/repositories/guid/pullrequests?searchCriteria.status=all&$top=100&$skip=0&api-version=7.1", List([Pull(6, "guid")]))
+            .On($"GET {git}/pullrequests/6?api-version=7.1", Pull(6, "guid"))
+            .On($"GET {git}/pullrequests/7?api-version=7.1", Pull(7, "other"))
+            .On($"POST {git}/repositories/guid/pullrequestquery?api-version=7.1", $$"""{"results":[{"{{hash}}":[{{Pull(6, "guid")}}]}]}""")
+            .On(Item1, Item(1));
+
+        var workspace = (await new AzureDevOpsPlatform(null, _server.CreateClient).GetWorkspaceAsync("org/My Project/my repo", Token))!;
+
+        Assert.Equal("org/My Project/My Repo", workspace.Path);
+        Assert.Equal("My Repo", workspace.Name);
+        Assert.Null(workspace.Description);
+        Assert.Equal("https://dev.azure.com/org/My%20Project/_git/My%20Repo", workspace.Url.AbsoluteUri);
+        Assert.Equal("6", Assert.Single(await workspace.GetPullRequestsAsync(cancellationToken: Token).ToListAsync(Token)).Id);
+        Assert.Equal("org/My Project", (await workspace.GetPullRequestAsync("6", Token))!.WorkspacePath);
+        Assert.Null(await workspace.GetPullRequestAsync("7", Token));
+        Assert.Equal("6", Assert.Single(await workspace.GetPullRequestsByCommitAsync(hash, Token).ToListAsync(Token)).Id);
+        Assert.Equal("org/My Project", (await workspace.GetWorkItemAsync("1", Token))!.WorkspacePath);
+    }
+
+    [Fact]
+    public async Task RepositoryWorkspace_IsNullWhenMissing()
+    {
+        _server.On("GET /org/p/_apis/git/repositories/r?api-version=7.1", """{"message":"TF401019"}""", HttpStatusCode.NotFound);
+
+        Assert.Null(await new AzureDevOpsPlatform(null, _server.CreateClient).GetWorkspaceAsync("org/p/r", Token));
+    }
+
+    [Theory]
+    [InlineData("org")]
+    [InlineData("org/p/")]
+    [InlineData("org/p/..")]
+    [InlineData("org/p/r/x")]
+    public async Task InvalidWorkspacePath_IsRejected(string path)
+    {
+        var platform = new AzureDevOpsPlatform(null, _server.CreateClient);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => platform.GetWorkspaceAsync(path, Token));
+
+        Assert.Empty(_server.Requests);
+    }
+
+    [Fact]
     public async Task WithoutAuthentication_RequestsAreAnonymous()
     {
         _server.On("GET /org/_apis/projects/p?api-version=7.1", """{"name":"p"}""");
