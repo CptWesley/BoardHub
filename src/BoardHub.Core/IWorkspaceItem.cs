@@ -9,22 +9,29 @@ public interface IWorkspaceItem
     /// <summary>The path of the workspace the item lives in. Related items can live in different workspaces.</summary>
     public string WorkspacePath { get; }
 
+    /// <summary>The title of the item.</summary>
     public string Title { get; }
 
     /// <summary>The description as stored by the vendor: Markdown or HTML.</summary>
     public string? Description { get; }
 
+    /// <summary>Who created the item: a login on GitHub, a display name on Azure DevOps.</summary>
     public string Author { get; }
 
+    /// <summary>The names of the labels on the item; Azure DevOps calls these tags on work items.</summary>
     public IReadOnlyList<string> Labels { get; }
 
+    /// <summary>When the item was created.</summary>
     public DateTime CreatedAt { get; }
 
+    /// <summary>When the item was closed or merged, or null when the vendor has no such date, as for open items.</summary>
     public DateTime? ClosedAt { get; }
 
     /// <summary>The address of the item in the vendor's web interface.</summary>
     public Uri Url { get; }
 
     /// <summary>Streams the comment threads on this item, oldest first.</summary>
+    /// <param name="cancellationToken">Cancels the enumeration.</param>
+    /// <returns>The comment threads, requested while enumerating.</returns>
     public IAsyncEnumerable<IDiscussion> GetDiscussionsAsync(CancellationToken cancellationToken = default);
 }

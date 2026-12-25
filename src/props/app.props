@@ -6,6 +6,8 @@
     <OutputType>exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <IsPublishable>true</IsPublishable>
+    <!-- Nothing uses an application as a library, so its public types need no documentation. -->
+    <NoWarn>$(NoWarn);CS1591;SA1611;SA1615;SA1618</NoWarn>
   </PropertyGroup>
 
 </Project>

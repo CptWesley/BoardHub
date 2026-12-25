@@ -8,6 +8,8 @@
     <!-- Frameworks that are out of support are targeted on purpose. -->
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    <!-- Test classes are only public for the test runner, so they need no documentation. -->
+    <NoWarn>$(NoWarn);CS1591;SA1611;SA1615;SA1618</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">

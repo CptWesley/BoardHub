@@ -35,7 +35,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AdditionalFiles Include="$(SolutionDir)/props/*.props" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.props" />
   </ItemGroup>
 
   <ItemGroup Label="Analyzer configuration">

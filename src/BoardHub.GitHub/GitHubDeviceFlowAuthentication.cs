@@ -45,6 +45,7 @@ public sealed class GitHubDeviceFlowAuthentication : IGitHubAuthentication
             timeProvider);
     }
 
+    /// <inheritdoc/>
     public Task AuthenticateAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
         _flow.AuthenticateAsync(request, cancellationToken);
 }

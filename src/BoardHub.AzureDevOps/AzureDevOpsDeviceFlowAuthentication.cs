@@ -54,6 +54,7 @@ public sealed class AzureDevOpsDeviceFlowAuthentication : IAzureDevOpsAuthentica
             timeProvider);
     }
 
+    /// <inheritdoc/>
     public Task AuthenticateAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
         _flow.AuthenticateAsync(request, cancellationToken);
 }

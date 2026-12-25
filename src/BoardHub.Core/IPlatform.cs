@@ -14,6 +14,7 @@ public interface IPlatform
     /// The slash-separated path of the workspace: "owner/repository" for GitHub, "organization/project" for Azure DevOps.
     /// </param>
     /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The workspace, or null.</returns>
     /// <exception cref="ArgumentException">The path does not have the format the vendor expects.</exception>
     public Task<IWorkspace?> GetWorkspaceAsync(string path, CancellationToken cancellationToken = default);
 }

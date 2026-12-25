@@ -32,8 +32,10 @@ public sealed class GitHubPlatform : IPlatform
         }
     }
 
+    /// <inheritdoc/>
     public string Name => "GitHub";
 
+    /// <inheritdoc/>
     public async Task<IWorkspace?> GetWorkspaceAsync(string path, CancellationToken cancellationToken = default)
     {
         var (owner, name) = Parsing.WorkspacePath(path, "owner/repository");

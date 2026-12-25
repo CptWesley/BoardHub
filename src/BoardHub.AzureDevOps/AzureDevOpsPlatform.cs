@@ -26,8 +26,10 @@ public sealed class AzureDevOpsPlatform : IPlatform
             authentication?.AuthenticateAsync(request, cancellationToken) ?? Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public string Name => "Azure DevOps";
 
+    /// <inheritdoc/>
     public async Task<IWorkspace?> GetWorkspaceAsync(string path, CancellationToken cancellationToken = default)
     {
         var (organization, name) = Parsing.WorkspacePath(path, "organization/project");

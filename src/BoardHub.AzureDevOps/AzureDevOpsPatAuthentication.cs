@@ -8,6 +8,9 @@ public sealed class AzureDevOpsPatAuthentication : IAzureDevOpsAuthentication
 {
     private readonly AuthenticationHeaderValue _header;
 
+    /// <summary>Initializes a new instance of the <see cref="AzureDevOpsPatAuthentication"/> class.</summary>
+    /// <param name="token">The personal access token.</param>
+    /// <exception cref="ArgumentException">The token is empty.</exception>
     public AzureDevOpsPatAuthentication(string token)
     {
         if (string.IsNullOrWhiteSpace(token))
@@ -17,6 +20,7 @@ public sealed class AzureDevOpsPatAuthentication : IAzureDevOpsAuthentication
         _header = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($":{token}")));
     }
 
+    /// <inheritdoc/>
     public Task AuthenticateAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         request.Headers.Authorization = _header;
