@@ -8,7 +8,8 @@ public interface IWorkspaceItem
 
     /// <summary>
     /// The path of the workspace the item lives in. Related items can live in different workspaces. On Azure DevOps, this is
-    /// always the project, also for items from the workspace of a repository.
+    /// always the project, also for items from the workspace of a repository. On GitLab, this is a group for epics, which can't
+    /// be opened as a workspace.
     /// </summary>
     public string WorkspacePath { get; }
 
@@ -21,7 +22,7 @@ public interface IWorkspaceItem
     /// </summary>
     public string? Description { get; }
 
-    /// <summary>Who created the item: a login on GitHub, a display name on Azure DevOps.</summary>
+    /// <summary>Who created the item: a login on GitHub and GitLab, a display name on Azure DevOps.</summary>
     public string Author { get; }
 
     /// <summary>The names of the labels on the item; Azure DevOps calls these tags on work items.</summary>

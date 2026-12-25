@@ -24,6 +24,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="BoardHub.AzureDevOps" />
     <InternalsVisibleTo Include="BoardHub.GitHub" />
+    <InternalsVisibleTo Include="BoardHub.GitLab" />
     <InternalsVisibleTo Include="BoardHub.Tests" />
   </ItemGroup>
 

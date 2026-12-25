@@ -201,10 +201,17 @@ internal sealed class WebApiClient(
         try
         {
             using var document = JsonDocument.Parse(json);
-            return document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty("message", out var message)
-                    ? message.ToString()
-                    : null;
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return null;
+
+            // GitLab uses the names of OAuth for some errors, such as a token without the required scope.
+            foreach (var name in (string[])["message", "error_description", "error"])
+            {
+                if (document.RootElement.TryGetProperty(name, out var message))
+                    return message.ToString();
+            }
+
+            return null;
         }
         catch (JsonException)
         {

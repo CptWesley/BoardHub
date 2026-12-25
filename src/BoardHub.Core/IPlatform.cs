@@ -11,8 +11,8 @@ public interface IPlatform
 
     /// <summary>Gets a workspace, or null when it does not exist or is hidden from the authenticated user.</summary>
     /// <param name="path">
-    /// The slash-separated path of the workspace: "owner/repository" for GitHub, "organization/project" or
-    /// "organization/project/repository" for Azure DevOps.
+    /// The slash-separated path of the workspace: "owner/repository" for GitHub, "group/project" with any number of subgroups in
+    /// between for GitLab, "organization/project" or "organization/project/repository" for Azure DevOps.
     /// </param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The workspace, or null.</returns>

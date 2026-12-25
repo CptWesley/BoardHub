@@ -4,5 +4,6 @@
   <Project Path="BoardHub.Tests/BoardHub.Tests.csproj" />
   <Project Path="BoardHub.Core/BoardHub.Core.csproj" />
   <Project Path="BoardHub.GitHub/BoardHub.GitHub.csproj" />
+  <Project Path="BoardHub.GitLab/BoardHub.GitLab.csproj" />
   <Project Path="BoardHub/BoardHub.csproj" />
 </Solution>
