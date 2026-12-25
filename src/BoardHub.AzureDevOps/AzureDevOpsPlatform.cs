@@ -23,7 +23,7 @@ public sealed class AzureDevOpsPlatform : IPlatform
         var authentication = options?.Authentication;
         var timeProvider = options?.TimeProvider ?? TimeProvider.System;
         _api = new WebApiClient(
-            new Uri("https://dev.azure.com/"), JsonOptions, PrepareRequestAsync, createClient, options?.Cache);
+            new Uri("https://dev.azure.com/"), JsonOptions, PrepareRequestAsync, createClient, timeProvider, options?.Cache);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             authentication?.AuthenticateAsync(request, timeProvider, cancellationToken) ?? Task.CompletedTask;

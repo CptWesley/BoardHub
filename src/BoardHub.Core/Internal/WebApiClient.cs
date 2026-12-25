@@ -10,12 +10,14 @@ namespace BoardHub.Core.Internal;
 /// <param name="jsonOptions">How to read and write bodies.</param>
 /// <param name="prepareRequest">Adds the credentials and vendor-specific headers to a request.</param>
 /// <param name="createClient">Creates a client for a single request.</param>
+/// <param name="timeProvider">The clock of the platform, for the cache.</param>
 /// <param name="cache">Keeps successful responses; null to send every request.</param>
 internal sealed class WebApiClient(
     Uri baseAddress,
     JsonSerializerOptions jsonOptions,
     Func<HttpRequestMessage, CancellationToken, Task> prepareRequest,
     Func<HttpClient> createClient,
+    TimeProvider timeProvider,
     IPlatformRequestCache? cache = null)
 {
     private const int MaxRedirects = 5;
@@ -93,7 +95,7 @@ internal sealed class WebApiClient(
     // Cached responses consist of the link to the next page, which can be empty, a line break and the body.
     private async Task<(T Body, string? NextPage)?> FindCachedAsync<T>(string key, CancellationToken cancellationToken) where T : class
     {
-        if (cache is null || await cache.GetAsync(key, cancellationToken).ConfigureAwait(false) is not { } cached)
+        if (cache is null || await cache.GetAsync(key, timeProvider, cancellationToken).ConfigureAwait(false) is not { } cached)
             return null;
 
         var separator = cached.IndexOf('\n');
@@ -165,7 +167,7 @@ internal sealed class WebApiClient(
         var body = Deserialize<T>(json, response.StatusCode);
         var nextPage = GetNextPage(response);
         if (cache is not null && isCacheable?.Invoke(body) != false)
-            await cache.SetAsync(key, $"{nextPage}\n{json}", cancellationToken).ConfigureAwait(false);
+            await cache.SetAsync(key, $"{nextPage}\n{json}", timeProvider, cancellationToken).ConfigureAwait(false);
         return (body, nextPage);
     }
 

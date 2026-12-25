@@ -62,27 +62,41 @@ periodically so that DNS changes are picked up.
 
 ## Caching
 
-By default, every request is sent to the vendor. To reuse responses, implement `IPlatformRequestCache` on top of any storage
-and set it as the `Cache` option. For example, with `IMemoryCache` from the `Microsoft.Extensions.Caching.Memory` package:
+By default, every request is sent to the vendor. To reuse responses, set the `Cache` option. `PlatformRequestCache` keeps them
+in memory:
 
 ```csharp
-class PlatformRequestCache(IMemoryCache cache) : IPlatformRequestCache
+IPlatform platform = new GitHubPlatform(new()
 {
-    public Task<string?> GetAsync(string key, CancellationToken cancellationToken) =>
+    Authentication = new GitHubPatAuthentication(token),
+    Cache = new PlatformRequestCache(new()
+    {
+        MaxRequests = 1000,
+        MaxAge = TimeSpan.FromMinutes(5),
+        MaxBytes = 50_000_000,
+    }),
+});
+```
+
+All limits are optional and can be combined; without any, everything is kept forever. The responses that were stored first are
+removed first, no matter how often they are used. `MaxBytes` applies to the keys and responses together, at two bytes per
+character. A response that exceeds it by itself is not stored.
+
+To use any other storage, implement `IPlatformRequestCache`. For example, with `IMemoryCache` from the
+`Microsoft.Extensions.Caching.Memory` package:
+
+```csharp
+class MemoryRequestCache(IMemoryCache cache) : IPlatformRequestCache
+{
+    public Task<string?> GetAsync(string key, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         Task.FromResult(cache.Get<string>(key));
 
-    public Task SetAsync(string key, string response, CancellationToken cancellationToken)
+    public Task SetAsync(string key, string response, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         cache.Set(key, response, TimeSpan.FromMinutes(5));
         return Task.CompletedTask;
     }
 }
-
-IPlatform platform = new GitHubPlatform(new()
-{
-    Authentication = new GitHubPatAuthentication(token),
-    Cache = new PlatformRequestCache(memoryCache),
-});
 ```
 
 The cache decides how long responses are kept, and thus how outdated the results can be. Only successful responses are
@@ -117,7 +131,8 @@ vendor supports it; once that is no longer possible, the next request shows a ne
 users sign in again after a restart.
 
 Set the `TimeProvider` option of the platform to replace the system clock that decides when tokens are renewed and how long to
-wait between checks whether the user is done, for example in tests. Custom authentication gets the same clock with every request.
+wait between checks whether the user is done, for example in tests. Caches and custom authentication get the same clock with
+every request.
 
 The client ID comes from an app you register once with the vendor. No client secret is needed.
 

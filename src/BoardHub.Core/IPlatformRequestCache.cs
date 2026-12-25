@@ -15,14 +15,16 @@ public interface IPlatformRequestCache
     /// Identifies the request, including its host. Case-sensitive, and possibly several kilobytes long with any characters in it,
     /// so hash it if the storage is limited in that regard.
     /// </param>
+    /// <param name="timeProvider">The clock of the platform, to use for everything that depends on time.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>
     /// <returns>The response exactly as it was stored, or null to send the request.</returns>
-    public Task<string?> GetAsync(string key, CancellationToken cancellationToken);
+    public Task<string?> GetAsync(string key, TimeProvider timeProvider, CancellationToken cancellationToken);
 
     /// <summary>Stores a response, replacing any earlier one. Only called for successful requests.</summary>
     /// <param name="key">Identifies the request, as in <see cref="GetAsync"/>.</param>
     /// <param name="response">The response, in a format that is not meant to be interpreted.</param>
+    /// <param name="timeProvider">The clock of the platform, to use for everything that depends on time.</param>
     /// <param name="cancellationToken">Cancels storing the response.</param>
     /// <returns>A task that completes when the response is stored.</returns>
-    public Task SetAsync(string key, string response, CancellationToken cancellationToken);
+    public Task SetAsync(string key, string response, TimeProvider timeProvider, CancellationToken cancellationToken);
 }

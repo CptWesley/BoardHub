@@ -121,10 +121,10 @@ public class RequestCacheTests
     {
         public ConcurrentDictionary<string, string> Entries { get; } = new();
 
-        public Task<string?> GetAsync(string key, CancellationToken cancellationToken) =>
+        public Task<string?> GetAsync(string key, TimeProvider timeProvider, CancellationToken cancellationToken) =>
             Task.FromResult(Entries.TryGetValue(key, out var response) ? response : null);
 
-        public Task SetAsync(string key, string response, CancellationToken cancellationToken)
+        public Task SetAsync(string key, string response, TimeProvider timeProvider, CancellationToken cancellationToken)
         {
             Entries[key] = response;
             return Task.CompletedTask;
