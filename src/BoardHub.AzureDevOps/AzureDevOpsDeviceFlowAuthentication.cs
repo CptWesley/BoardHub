@@ -27,7 +27,7 @@ public sealed class AzureDevOpsDeviceFlowAuthentication : IAzureDevOpsAuthentica
     /// </param>
     public AzureDevOpsDeviceFlowAuthentication(
         string clientId, Func<DeviceCodePrompt, CancellationToken, Task> prompt, string tenant = "organizations")
-        : this(clientId, prompt, tenant, SharedHttpClientFactory.CreateClient, TimeProvider.System)
+        : this(clientId, prompt, tenant, SharedHttpClientFactory.CreateClient)
     {
     }
 
@@ -35,8 +35,7 @@ public sealed class AzureDevOpsDeviceFlowAuthentication : IAzureDevOpsAuthentica
         string clientId,
         Func<DeviceCodePrompt, CancellationToken, Task> prompt,
         string tenant,
-        Func<HttpClient> createClient,
-        TimeProvider timeProvider)
+        Func<HttpClient> createClient)
     {
         if (string.IsNullOrWhiteSpace(clientId))
             throw new ArgumentException("The client ID is empty.", nameof(clientId));
@@ -50,11 +49,10 @@ public sealed class AzureDevOpsDeviceFlowAuthentication : IAzureDevOpsAuthentica
             clientId,
             Scope,
             prompt ?? throw new ArgumentNullException(nameof(prompt)),
-            createClient,
-            timeProvider);
+            createClient);
     }
 
     /// <inheritdoc/>
-    public Task AuthenticateAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        _flow.AuthenticateAsync(request, cancellationToken);
+    public Task AuthenticateAsync(HttpRequestMessage request, TimeProvider timeProvider, CancellationToken cancellationToken) =>
+        _flow.AuthenticateAsync(request, timeProvider, cancellationToken);
 }

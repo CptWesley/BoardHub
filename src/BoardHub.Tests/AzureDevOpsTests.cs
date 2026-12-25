@@ -41,7 +41,8 @@ public class AzureDevOpsTests
         _server
             .On("GET /org/_apis/projects/My%20Project?api-version=7.1", """{"name":"My Project"}""")
             .On("GET /org/My%20Project/_apis/wit/workitemtypes?api-version=7.1", Types);
-        var platform = new AzureDevOpsPlatform(new AzureDevOpsPatAuthentication("secret"), _server.CreateClient);
+        var platform = new AzureDevOpsPlatform(
+            new() { Authentication = new AzureDevOpsPatAuthentication("secret") }, _server.CreateClient);
         return (await platform.GetWorkspaceAsync("org/My Project", Token))!;
     }
 
@@ -279,7 +280,8 @@ public class AzureDevOpsTests
     public async Task SignInPage_IsReportedAsFailure(HttpStatusCode status, string? location)
     {
         _server.On("GET /org/_apis/projects/p?api-version=7.1", "<html>", status, location: location, type: "text/html");
-        var platform = new AzureDevOpsPlatform(new AzureDevOpsPatAuthentication("expired"), _server.CreateClient);
+        var platform = new AzureDevOpsPlatform(
+            new() { Authentication = new AzureDevOpsPatAuthentication("expired") }, _server.CreateClient);
 
         var exception = await Assert.ThrowsAsync<PlatformException>(() => platform.GetWorkspaceAsync("org/p", Token));
 

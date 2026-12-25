@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
@@ -10,12 +10,18 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AdditionalFiles Include="**/*.props" />
-    <AdditionalFiles Include="*.js" />
-    <AdditionalFiles Include="*.json" />
-    <AdditionalFiles Include="*.dic" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.props" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.ini" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.slnx" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.csproj" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.globalconfig" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.editorconfig" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.config" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.json" />
+    <AdditionalFiles Include="$(SolutionDir)/**/*.dic" />
     <!-- Used as cache for code Analysis not to analyze -->
     <AdditionalFiles Remove="packages/**" />
+    <AdditionalFiles Remove="$(SolutionDir)/**/obj/**" />
   </ItemGroup>
 
   <ItemGroup Label="Analyzer configuration">

@@ -33,6 +33,12 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:BoardHub.Core.IPlatformRequestCache.GetAsync(System.String,System.TimeProvider,System.Threading.CancellationToken)-&gt;System.Threading.Tasks.Task&lt;string?&gt;:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
     <Target>M:BoardHub.Core.IWorkItem.get_KindName:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
     <Left>lib/net7.0/BoardHub.Core.dll</Left>
     <Right>lib/net8.0/BoardHub.Core.dll</Right>
@@ -76,6 +82,18 @@
   <Suppression>
     <DiagnosticId>CP0016</DiagnosticId>
     <Target>M:BoardHub.Core.PlatformException.#ctor(System.String,System.Nullable{System.Net.HttpStatusCode},System.Exception)$2:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:BoardHub.Core.PlatformRequestCache.#ctor(BoardHub.Core.PlatformRequestCacheOptions):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:BoardHub.Core.PlatformRequestCache.GetAsync(System.String,System.TimeProvider,System.Threading.CancellationToken)-&gt;System.Threading.Tasks.Task&lt;string?&gt;:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
     <Left>lib/net7.0/BoardHub.Core.dll</Left>
     <Right>lib/net8.0/BoardHub.Core.dll</Right>
   </Suppression>
@@ -135,6 +153,12 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0016</DiagnosticId>
+    <Target>T:BoardHub.Core.IPlatformRequestCache:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
     <Target>T:BoardHub.Core.IPullRequest:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
     <Left>lib/net7.0/BoardHub.Core.dll</Left>
     <Right>lib/net8.0/BoardHub.Core.dll</Right>
@@ -154,6 +178,18 @@
   <Suppression>
     <DiagnosticId>CP0016</DiagnosticId>
     <Target>T:BoardHub.Core.IWorkspaceItem:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>T:BoardHub.Core.PlatformRequestCache:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>T:BoardHub.Core.PlatformRequestCache:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
     <Left>lib/net7.0/BoardHub.Core.dll</Left>
     <Right>lib/net8.0/BoardHub.Core.dll</Right>
   </Suppression>

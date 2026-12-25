@@ -12,23 +12,24 @@ public sealed class GitHubPlatform : IPlatform
     private readonly WebApiClient _api;
 
     /// <summary>Initializes a new instance of the <see cref="GitHubPlatform"/> class.</summary>
-    /// <param name="authentication">
-    /// Authenticates the requests; null for anonymous access, which only reaches public repositories and has a low rate limit.
-    /// </param>
-    public GitHubPlatform(IGitHubAuthentication? authentication = null)
-        : this(authentication, SharedHttpClientFactory.CreateClient)
+    /// <param name="options">The options; null for the defaults, which give anonymous access without a cache.</param>
+    public GitHubPlatform(GitHubPlatformOptions? options = null)
+        : this(options, SharedHttpClientFactory.CreateClient)
     {
     }
 
-    internal GitHubPlatform(IGitHubAuthentication? authentication, Func<HttpClient> createClient)
+    internal GitHubPlatform(GitHubPlatformOptions? options, Func<HttpClient> createClient)
     {
-        _api = new WebApiClient(new Uri("https://api.github.com/"), JsonOptions, PrepareRequestAsync, createClient);
+        var authentication = options?.Authentication;
+        var timeProvider = options?.TimeProvider ?? TimeProvider.System;
+        _api = new WebApiClient(
+            new Uri("https://api.github.com/"), JsonOptions, PrepareRequestAsync, createClient, timeProvider, options?.Cache);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             request.Headers.UserAgent.ParseAdd("BoardHub");
             request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
-            return authentication?.AuthenticateAsync(request, cancellationToken) ?? Task.CompletedTask;
+            return authentication?.AuthenticateAsync(request, timeProvider, cancellationToken) ?? Task.CompletedTask;
         }
     }
 

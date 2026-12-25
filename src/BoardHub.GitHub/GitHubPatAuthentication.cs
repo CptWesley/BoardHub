@@ -19,7 +19,7 @@ public sealed class GitHubPatAuthentication : IGitHubAuthentication
     }
 
     /// <inheritdoc/>
-    public Task AuthenticateAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    public Task AuthenticateAsync(HttpRequestMessage request, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         request.Headers.Authorization = _header;
         return Task.CompletedTask;

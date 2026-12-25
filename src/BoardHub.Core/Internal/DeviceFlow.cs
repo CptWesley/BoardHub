@@ -13,15 +13,13 @@ namespace BoardHub.Core.Internal;
 /// <param name="scope">The space-separated scopes to request.</param>
 /// <param name="prompt">Shows the code to the user.</param>
 /// <param name="createClient">Creates a client for a single request.</param>
-/// <param name="timeProvider">Tells when tokens expire and waits between polls.</param>
 internal sealed class DeviceFlow(
     Uri deviceCodeEndpoint,
     Uri tokenEndpoint,
     string clientId,
     string scope,
     Func<DeviceCodePrompt, CancellationToken, Task> prompt,
-    Func<HttpClient> createClient,
-    TimeProvider timeProvider)
+    Func<HttpClient> createClient)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private static readonly TimeSpan ExpiryMargin = TimeSpan.FromMinutes(5);
@@ -31,7 +29,11 @@ internal sealed class DeviceFlow(
     private string? _refreshToken;
     private DateTimeOffset _refreshAt;
 
-    public async Task AuthenticateAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    /// <summary>Adds the access token to a request, after obtaining one if needed.</summary>
+    /// <param name="request">The request to add the token to.</param>
+    /// <param name="timeProvider">Tells when tokens expire and waits between polls.</param>
+    /// <param name="cancellationToken">Cancels signing in.</param>
+    public async Task AuthenticateAsync(HttpRequestMessage request, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -39,7 +41,7 @@ internal sealed class DeviceFlow(
             if (_header is null || timeProvider.GetUtcNow() >= _refreshAt)
             {
                 var token = await RefreshAsync().ConfigureAwait(false)
-                    ?? await SignInAsync(cancellationToken).ConfigureAwait(false);
+                    ?? await SignInAsync(timeProvider, cancellationToken).ConfigureAwait(false);
                 _header = new AuthenticationHeaderValue("Bearer", token.AccessToken);
                 _refreshToken = token.RefreshToken ?? _refreshToken;
                 _refreshAt = token.ExpiresIn is { } seconds
@@ -78,7 +80,7 @@ internal sealed class DeviceFlow(
         return null;
     }
 
-    private async Task<TokenDto> SignInAsync(CancellationToken cancellationToken)
+    private async Task<TokenDto> SignInAsync(TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var codeForm = new Dictionary<string, string>
         {

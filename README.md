@@ -6,8 +6,8 @@ Abstraction APIs over various git providers boards/tickets/issues.
 Everything after the constructor is vendor-agnostic and read-only:
 
 ```csharp
-IPlatform platform = new GitHubPlatform(new GitHubPatAuthentication(token));
-// or: new AzureDevOpsPlatform(new AzureDevOpsPatAuthentication(token));
+IPlatform platform = new GitHubPlatform(new() { Authentication = new GitHubPatAuthentication(token) });
+// or: new AzureDevOpsPlatform(new() { Authentication = new AzureDevOpsPatAuthentication(token) });
 
 // "owner/repository" for GitHub, "organization/project" for Azure DevOps
 var workspace = await platform.GetWorkspaceAsync("owner/repository");
@@ -33,7 +33,7 @@ Everything that returns several items is an `IAsyncEnumerable<T>`. Requests are 
 enumeration, so use `ToListAsync` to go over the results more than once. That method is part of .NET 10 and later; for older
 versions, it is in the `System.Linq.AsyncEnumerable` package.
 
-Without an authentication argument, as in `new GitHubPlatform()`, access is anonymous: only public repositories and
+Without the `Authentication` option, as in `new GitHubPlatform()`, access is anonymous: only public repositories and
 projects can be read, and GitHub applies a much lower rate limit. GitHub also refuses to tell which issues and pull
 requests are linked to each other without authentication.
 
@@ -60,6 +60,51 @@ periodically so that DNS changes are picked up.
 | Related items  | Issue dependencies                           | All other work item links       |
 | `IDiscussion`  | Comment, review summary or review thread     | Comment or pull request thread  |
 
+## Caching
+
+By default, every request is sent to the vendor. To reuse responses, set the `Cache` option. `PlatformRequestCache` keeps them
+in memory:
+
+```csharp
+IPlatform platform = new GitHubPlatform(new()
+{
+    Authentication = new GitHubPatAuthentication(token),
+    Cache = new PlatformRequestCache(new()
+    {
+        MaxRequests = 1000,
+        MaxAge = TimeSpan.FromMinutes(5),
+        MaxBytes = 50_000_000,
+    }),
+});
+```
+
+All limits are optional and can be combined; without any, everything is kept forever. The responses that were stored first are
+removed first, no matter how often they are used. `MaxBytes` applies to the keys and responses together, at two bytes per
+character. A response that exceeds it by itself is not stored.
+
+To use any other storage, implement `IPlatformRequestCache`. For example, with `IMemoryCache` from the
+`Microsoft.Extensions.Caching.Memory` package:
+
+```csharp
+class MemoryRequestCache(IMemoryCache cache) : IPlatformRequestCache
+{
+    public Task<string?> GetAsync(string key, TimeProvider timeProvider, CancellationToken cancellationToken) =>
+        Task.FromResult(cache.Get<string>(key));
+
+    public Task SetAsync(string key, string response, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        cache.Set(key, response, TimeSpan.FromMinutes(5));
+        return Task.CompletedTask;
+    }
+}
+```
+
+The cache decides how long responses are kept, and thus how outdated the results can be. Only successful responses are
+stored, so failures and items that don't exist are requested again. Requests for signing in never go through the cache.
+
+Keys contain the host, so one cache can serve several vendors, but they do not tell users apart. **Use a separate cache or key
+prefix per user**, or users can get to see what only others have access to.
+
 ## Interactive sign-in
 
 Instead of supplying a personal access token, users can sign in with a browser, on this or any other device:
@@ -71,13 +116,23 @@ Task ShowCode(DeviceCodePrompt prompt, CancellationToken cancellationToken)
     return Task.CompletedTask;
 }
 
-IPlatform gitHub = new GitHubPlatform(new GitHubDeviceFlowAuthentication(clientId, ShowCode));
-IPlatform azureDevOps = new AzureDevOpsPlatform(new AzureDevOpsDeviceFlowAuthentication(clientId, ShowCode, tenant));
+IPlatform gitHub = new GitHubPlatform(new()
+{
+    Authentication = new GitHubDeviceFlowAuthentication(clientId, ShowCode),
+});
+IPlatform azureDevOps = new AzureDevOpsPlatform(new()
+{
+    Authentication = new AzureDevOpsDeviceFlowAuthentication(clientId, ShowCode, tenant),
+});
 ```
 
 The first request shows the code and waits until the user has signed in. Tokens are renewed automatically where the
 vendor supports it; once that is no longer possible, the next request shows a new code. Tokens are only kept in memory, so
 users sign in again after a restart.
+
+Set the `TimeProvider` option of the platform to replace the system clock that decides when tokens are renewed and how long to
+wait between checks whether the user is done, for example in tests. Caches and custom authentication get the same clock with
+every request.
 
 The client ID comes from an app you register once with the vendor. No client secret is needed.
 
