@@ -57,12 +57,24 @@ internal sealed class WebApiClient(
     }
 
     /// <summary>Streams the elements of all pages, following the "next" links in the Link header.</summary>
-    public async IAsyncEnumerable<T> GetPagedAsync<T>(string uri, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public IAsyncEnumerable<T> GetPagedAsync<T>(string uri, CancellationToken cancellationToken) =>
+        GetPagedAsync<List<T>, T>(uri, page => page, null, cancellationToken);
+
+    /// <summary>Like <see cref="GetPagedAsync{T}"/>, for pages that are more than a list.</summary>
+    /// <param name="uri">The address of the first page.</param>
+    /// <param name="getItems">Gets the elements of a page.</param>
+    /// <param name="isCacheable">Recognizes pages that are not complete; null when they always are.</param>
+    /// <param name="cancellationToken">Cancels the enumeration.</param>
+    public async IAsyncEnumerable<TItem> GetPagedAsync<TPage, TItem>(
+        string uri,
+        Func<TPage, IEnumerable<TItem>> getItems,
+        Func<TPage, bool>? isCacheable,
+        [EnumeratorCancellation] CancellationToken cancellationToken) where TPage : class
     {
         for (string? next = uri; next is not null;)
         {
-            (var page, next) = await RequestAsync<List<T>>(HttpMethod.Get, next, null, null, cancellationToken).ConfigureAwait(false);
-            foreach (var item in page)
+            (var page, next) = await RequestAsync(HttpMethod.Get, next, null, isCacheable, cancellationToken).ConfigureAwait(false);
+            foreach (var item in getItems(page))
                 yield return item;
         }
     }

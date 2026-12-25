@@ -15,6 +15,9 @@ internal sealed class AzureDevOpsWorkspace(
     /// <summary>How many repositories to search for a commit at the same time.</summary>
     private const int MaxConcurrentQueries = 10;
 
+    /// <summary>The most artifacts Azure DevOps looks up links to per request.</summary>
+    private const int ArtifactBatchSize = 200;
+
     /// <summary>Descriptions in lists of pull requests are cut off at this length.</summary>
     private const int ListedDescriptionLength = 400;
 
@@ -32,9 +35,30 @@ internal sealed class AzureDevOpsWorkspace(
 
     private string ApiPath => $"{organization.UrlPath(project.Name)}/_apis";
 
-    public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync(
-        WorkItemState? state = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public IAsyncEnumerable<IWorkItem> GetWorkItemsAsync(
+        WorkItemState? state = null, CancellationToken cancellationToken = default) =>
+        QueryWorkItemsAsync(string.Empty, state, cancellationToken);
+
+    // Not an iterator itself, so that an invalid text is reported right away instead of when enumerating.
+    public IAsyncEnumerable<IWorkItem> SearchWorkItemsAsync(
+        string text, WorkItemState? state = null, CancellationToken cancellationToken = default) =>
+        QueryWorkItemsAsync(string.Concat(Parsing.SearchWords(text).Select(ContainsWord)), state, cancellationToken);
+
+    /// <summary>The condition that a word occurs in a work item. Long texts can only be searched for whole words.</summary>
+    private static string ContainsWord(string word)
+    {
+        var literal = $"'{word.Replace("'", "''")}'";
+        return $" AND ([System.Title] CONTAINS {literal}"
+            + $" OR [System.Description] CONTAINS WORDS {literal}"
+            + $" OR [{WorkItemFields.AcceptanceCriteriaName}] CONTAINS WORDS {literal}"
+            + $" OR [{WorkItemFields.ReproductionStepsName}] CONTAINS WORDS {literal})";
+    }
+
+    /// <summary>Streams the work items of the project that match extra conditions, which each start with "AND".</summary>
+    private async IAsyncEnumerable<IWorkItem> QueryWorkItemsAsync(
+        string conditions,
+        WorkItemState? state,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var stateFilter = string.Empty;
         if (state is not null)
@@ -55,7 +79,7 @@ internal sealed class AzureDevOpsWorkspace(
         // Queries only return ids and have no paging, so continue below the last id that was seen.
         for (var lastId = int.MaxValue; ;)
         {
-            var query = $"SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Id] < {lastId}{stateFilter} ORDER BY [System.Id] DESC";
+            var query = $"SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Id] < {lastId}{stateFilter}{conditions} ORDER BY [System.Id] DESC";
             var result = await organization.Api.PostAsync<QueryResultDto>(
                 $"{ApiPath}/wit/wiql?$top={AzureDevOpsOrganization.WorkItemBatchSize}&api-version=7.1",
                 new { query },
@@ -85,9 +109,52 @@ internal sealed class AzureDevOpsWorkspace(
         return item is null ? null : await organization.CreateWorkItemAsync(item, cancellationToken).ConfigureAwait(false);
     }
 
-    public async IAsyncEnumerable<IPullRequest> GetPullRequestsAsync(
-        PullRequestState? state = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    // Not an iterator itself, so that an invalid hash is reported right away instead of when enumerating.
+    public IAsyncEnumerable<IWorkItem> GetWorkItemsByCommitAsync(string commitHash, CancellationToken cancellationToken = default) =>
+        FindWorkItemsByCommitAsync(Parsing.CommitHash(commitHash, 40, 40), cancellationToken);
+
+    /// <summary>
+    /// Links contain the repository, so without one, this looks for links to the commit in every repository in the project.
+    /// </summary>
+    private async IAsyncEnumerable<IWorkItem> FindWorkItemsByCommitAsync(
+        string hash,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var repositoryIds = repository is null ? await GetRepositoryIdsAsync(cancellationToken).ConfigureAwait(false) : [repository.Id];
+        var ids = new List<int>();
+        for (var offset = 0; offset < repositoryIds.Count; offset += ArtifactBatchSize)
+        {
+            var artifactUris = repositoryIds
+                .Skip(offset)
+                .Take(ArtifactBatchSize)
+                .Select(id => $"vstfs:///Git/Commit/{project.Id}%2F{id}%2F{hash}")
+                .ToList();
+            var result = await organization.Api.PostAsync<ArtifactQueryResultDto>(
+                $"{ApiPath}/wit/artifacturiquery?api-version=7.1", new { artifactUris }, cancellationToken).ConfigureAwait(false);
+            ids.AddRange(result.ArtifactUrisQueryResult.Values.SelectMany(items => items).Select(item => item.Id));
+        }
+
+        await foreach (var item in organization.GetWorkItemsAsync([.. ids.Distinct()], cancellationToken).ConfigureAwait(false))
+            yield return item;
+    }
+
+    public IAsyncEnumerable<IPullRequest> GetPullRequestsAsync(
+        PullRequestState? state = null, CancellationToken cancellationToken = default) =>
+        ListPullRequestsAsync(state, string.Empty, cancellationToken);
+
+    // Not an iterator itself, so that an invalid name is reported right away instead of when enumerating.
+    public IAsyncEnumerable<IPullRequest> GetPullRequestsBySourceBranchAsync(
+        string branch, PullRequestState? state = null, CancellationToken cancellationToken = default)
+    {
+        var refName = AzureDevOpsPullRequest.BranchPrefix + Parsing.BranchName(branch);
+        return ListPullRequestsAsync(state, $"&searchCriteria.sourceRefName={Uri.EscapeDataString(refName)}", cancellationToken);
+    }
+
+    /// <summary>Streams the pull requests that match extra search criteria, which each start with an ampersand.</summary>
+    private async IAsyncEnumerable<IPullRequest> ListPullRequestsAsync(
+        PullRequestState? state,
+        string criteria,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var status = state switch
         {
@@ -101,7 +168,7 @@ internal sealed class AzureDevOpsWorkspace(
         for (var skip = 0; ;)
         {
             var page = await organization.Api.GetAsync<ListDto<PullRequestDto>>(
-                $"{ApiPath}/git{scope}/pullrequests?searchCriteria.status={status}&$top={PullRequestPageSize}&$skip={skip}&api-version=7.1",
+                $"{ApiPath}/git{scope}/pullrequests?searchCriteria.status={status}{criteria}&$top={PullRequestPageSize}&$skip={skip}&api-version=7.1",
                 cancellationToken).ConfigureAwait(false);
 
             foreach (var listed in page.Value)

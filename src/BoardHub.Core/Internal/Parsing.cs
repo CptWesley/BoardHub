@@ -48,6 +48,29 @@ internal static class Parsing
         throw new ArgumentException($"'{hash}' is not a valid commit hash; expected {length} hexadecimal characters.", nameof(hash));
     }
 
+    public static string BranchName(string branch)
+    {
+        if (branch is null)
+            throw new ArgumentNullException(nameof(branch));
+
+        return string.IsNullOrWhiteSpace(branch) ? throw new ArgumentException("The name of the branch is empty.", nameof(branch)) : branch;
+    }
+
+    /// <summary>Splits a text to search for into words, without the characters that vendors use for quoting.</summary>
+    public static IReadOnlyList<string> SearchWords(string text)
+    {
+        if (text is null)
+            throw new ArgumentNullException(nameof(text));
+
+        // Vendors don't index punctuation, so a word of nothing else would never be found.
+        var words = text
+            .Split([' ', '\t', '\r', '\n', '"', '\\'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(word => word.Any(char.IsLetterOrDigit))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return words.Count > 0 ? words : throw new ArgumentException("The text contains no words to search for.", nameof(text));
+    }
+
     public static WorkItemKind Kind(string typeName) => typeName.ToLowerInvariant() switch
     {
         "issue" => WorkItemKind.Issue,

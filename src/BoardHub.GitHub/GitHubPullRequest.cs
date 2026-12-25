@@ -40,6 +40,8 @@ internal sealed class GitHubPullRequest(WebApiClient api, RepositoryDto reposito
 
     public string TargetBranch => pull.Base.Ref;
 
+    public string? MergeCommitHash => State == PullRequestState.Merged ? pull.MergeCommitSha : null;
+
     public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var links = await GitHubLinks.GetClosingIssuesAsync(api, WorkspacePath, pull.Number, cancellationToken).ConfigureAwait(false);

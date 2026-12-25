@@ -55,6 +55,113 @@ public class GitHubTests
     }
 
     [Fact]
+    public async Task Search_QuotesWordsAndFollowsPages()
+    {
+        const string query = "GET /search/issues?q=%22a%22%20%22repo%3Ao%2Fx%22%20%22OR%22%20repo%3Ao%2Fr%20is%3Aissue%20state%3Aopen&per_page=100";
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On(
+                query,
+                $$"""{"total_count":2,"incomplete_results":false,"items":[{{Issue(1)}}]}""",
+                link: "<https://api.github.com/search/issues?page=2>; rel=\"next\"")
+            .On("GET /search/issues?page=2", $$"""{"items":[{{Issue(7)}}]}""");
+
+        var found = await workspace.SearchWorkItemsAsync("\"a repo:o/x\" OR", WorkItemState.Open, Token).ToListAsync(Token);
+
+        Assert.Equal(["1", "7"], found.Select(item => item.Id));
+        Assert.Throws<ArgumentException>(() => workspace.SearchWorkItemsAsync("\"", cancellationToken: Token));
+    }
+
+    [Fact]
+    public async Task IncompleteSearchResults_AreNotCached()
+    {
+        const string query = "GET /search/issues?q=%22a%22%20repo%3Ao%2Fr%20is%3Aissue&per_page=100";
+        _server
+            .On("GET /repos/o/r", Repository)
+            .On(query, """{"incomplete_results":true,"items":[]}""")
+            .On(query, $$"""{"incomplete_results":false,"items":[{{Issue(1)}}]}""");
+        var platform = new GitHubPlatform(new() { Cache = new PlatformRequestCache() }, _server.CreateClient);
+        var workspace = (await platform.GetWorkspaceAsync("o/r", Token))!;
+
+        Assert.Empty(await workspace.SearchWorkItemsAsync("a", cancellationToken: Token).ToListAsync(Token));
+        Assert.Single(await workspace.SearchWorkItemsAsync("a", cancellationToken: Token).ToListAsync(Token));
+        Assert.Single(await workspace.SearchWorkItemsAsync("a", cancellationToken: Token).ToListAsync(Token));
+        Assert.Equal(3, _server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task WorkItemFields_AreRead()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On("GET /repos/o/r/issues/1", Issue(1, ",\"state_reason\":\"not_planned\",\"milestone\":{\"title\":\"v1\"}"))
+            .On("GET /repos/o/r/issues/2", Issue(2, ",\"state_reason\":null,\"milestone\":null"));
+
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+        var other = (await workspace.GetWorkItemAsync("2", Token))!;
+
+        Assert.Equal("not_planned", item.StateReason);
+        Assert.Equal("v1", item.Iteration);
+        Assert.Null(other.StateReason);
+        Assert.Null(other.Iteration);
+    }
+
+    [Fact]
+    public async Task WorkItemsByCommit_AreTheIssuesTheMessageCloses()
+    {
+        const string message = "Fix login (#8)\\n\\nFixes #1, CLOSES: o/other#7, resolved #2\\nfixes #1, prefix #3, see #4, closes #5x, fixes ../x#6, fix o/..#6, close #9";
+        var workspace = await GetWorkspaceAsync();
+        _server
+            .On($"GET /repos/o/r/commits/{Hash}", "{\"commit\":{\"message\":\"" + message + "\"}}")
+            .On("GET /repos/o/r/issues/1", Issue(1))
+            .On("GET /repos/o/other/issues/7", Issue(7, repository: "o/other"))
+            .On("GET /repos/o/r/issues/2", Issue(2, ",\"pull_request\":{}"))
+            .On("GET /repos/o/r/issues/9", """{"message":"Not Found"}""", HttpStatusCode.NotFound);
+
+        var items = await workspace.GetWorkItemsByCommitAsync(Hash, Token).ToListAsync(Token);
+
+        Assert.Equal(["o/r 1", "o/other 7"], items.Select(item => $"{item.WorkspacePath} {item.Id}"));
+    }
+
+    [Fact]
+    public async Task WorkItemsByCommit_AreEmptyForUnknownCommit()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On($"GET /repos/o/r/commits/{Hash}", """{"message":"No commit found for SHA"}""", (HttpStatusCode)422);
+
+        Assert.Empty(await workspace.GetWorkItemsByCommitAsync(Hash, Token).ToListAsync(Token));
+        Assert.Throws<ArgumentException>(() => workspace.GetWorkItemsByCommitAsync("abc", Token));
+    }
+
+    [Fact]
+    public async Task PullRequestsBySourceBranch_IgnoreOtherBranches()
+    {
+        var workspace = await GetWorkspaceAsync();
+        _server.On(
+            "GET /repos/o/r/pulls?state=all&head=o%3Atopic&per_page=100",
+            $"[{Pull(3)},{Pull(2, ",\"head\":{\"ref\":\"other\"}")}]");
+
+        var pulls = await workspace.GetPullRequestsBySourceBranchAsync("topic", cancellationToken: Token).ToListAsync(Token);
+
+        Assert.Equal("3", Assert.Single(pulls).Id);
+        Assert.Throws<ArgumentException>(() => workspace.GetPullRequestsBySourceBranchAsync(string.Empty, cancellationToken: Token));
+    }
+
+    [Fact]
+    public async Task MergeCommit_IsOnlyKnownOnceMerged()
+    {
+        const string sha = ",\"merge_commit_sha\":\"abc\"";
+        var workspace = await GetWorkspaceAsync();
+        _server.On(
+            "GET /repos/o/r/pulls?state=all&per_page=100",
+            $"[{Pull(3, sha + ",\"state\":\"open\"")},{Pull(2, sha + ",\"merged_at\":\"2026-01-03T00:00:00Z\"")},{Pull(1, sha)}]");
+
+        var pulls = await workspace.GetPullRequestsAsync(cancellationToken: Token).ToListAsync(Token);
+
+        Assert.Equal([null, "abc", null], pulls.Select(pull => pull.MergeCommitHash));
+    }
+
+    [Fact]
     public async Task Hierarchy_CrossesRepositories()
     {
         var workspace = await GetWorkspaceAsync();

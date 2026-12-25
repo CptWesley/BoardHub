@@ -19,6 +19,12 @@ public interface IPullRequest : IWorkspaceItem
     public string TargetBranch { get; }
 
     /// <summary>
+    /// The full hash of the commit on <see cref="TargetBranch"/> that merging created, or the last one if there are several, as
+    /// after a rebase. Null when the pull request is not merged.
+    /// </summary>
+    public string? MergeCommitHash { get; }
+
+    /// <summary>
     /// Streams the work items linked to this pull request, leaving out the ones that can't be read. GitHub does not allow
     /// this anonymously, and only links the issues that merging the pull request closes, not every issue it mentions.
     /// </summary>

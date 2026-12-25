@@ -39,13 +39,43 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0016</DiagnosticId>
-    <Target>M:BoardHub.Core.IWorkItem.get_KindName:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Target>M:BoardHub.Core.IPullRequest.get_MergeCommitHash:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:BoardHub.Core.IWorkItem.get_Assignees:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:BoardHub.Core.IWorkItem.get_StateName:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:BoardHub.Core.IWorkItem.GetChildrenAsync(System.Threading.CancellationToken):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
     <Left>lib/net7.0/BoardHub.Core.dll</Left>
     <Right>lib/net8.0/BoardHub.Core.dll</Right>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0016</DiagnosticId>
     <Target>M:BoardHub.Core.IWorkItem.GetParentAsync(System.Threading.CancellationToken)-&gt;System.Threading.Tasks.Task&lt;BoardHub.Core.IWorkItem?&gt;:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:BoardHub.Core.IWorkItem.GetPullRequestsAsync(System.Threading.CancellationToken):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:BoardHub.Core.IWorkItem.GetRelatedWorkItemsAsync(System.Threading.CancellationToken):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
     <Left>lib/net7.0/BoardHub.Core.dll</Left>
     <Right>lib/net8.0/BoardHub.Core.dll</Right>
   </Suppression>
@@ -105,7 +135,19 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0016</DiagnosticId>
-    <Target>P:BoardHub.Core.IWorkItem.KindName:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Target>P:BoardHub.Core.IPullRequest.MergeCommitHash:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>P:BoardHub.Core.IWorkItem.Assignees:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net7.0/BoardHub.Core.dll</Left>
+    <Right>lib/net8.0/BoardHub.Core.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>P:BoardHub.Core.IWorkItem.StateName:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
     <Left>lib/net7.0/BoardHub.Core.dll</Left>
     <Right>lib/net8.0/BoardHub.Core.dll</Right>
   </Suppression>

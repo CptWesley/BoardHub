@@ -20,6 +20,28 @@ internal sealed class NamedDto
     public string Name { get; set; } = string.Empty;
 }
 
+internal sealed class MilestoneDto
+{
+    public string Title { get; set; } = string.Empty;
+}
+
+internal sealed class CommitDto
+{
+    public CommitDetailsDto Commit { get; set; } = new();
+}
+
+internal sealed class CommitDetailsDto
+{
+    public string Message { get; set; } = string.Empty;
+}
+
+internal sealed class IssueSearchDto
+{
+    /// <summary>Whether the search took too long, so that matches can be missing.</summary>
+    public bool IncompleteResults { get; set; }
+    public List<IssueDto> Items { get; set; } = [];
+}
+
 internal sealed class BranchDto
 {
     public string Ref { get; set; } = string.Empty;
@@ -36,10 +58,12 @@ internal sealed class IssueDto
     public string Title { get; set; } = string.Empty;
     public string? Body { get; set; }
     public string State { get; set; } = string.Empty;
+    public string? StateReason { get; set; }
     public UserDto? User { get; set; }
     public List<NamedDto> Labels { get; set; } = [];
     public List<UserDto> Assignees { get; set; } = [];
     public NamedDto? Type { get; set; }
+    public MilestoneDto? Milestone { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public DateTime? ClosedAt { get; set; }
@@ -63,6 +87,9 @@ internal sealed class PullRequestDto
     public DateTime CreatedAt { get; set; }
     public DateTime? ClosedAt { get; set; }
     public DateTime? MergedAt { get; set; }
+
+    /// <summary>The result of a test merge until the pull request is merged.</summary>
+    public string? MergeCommitSha { get; set; }
 }
 
 /// <summary>The response to a GraphQL query for links. Unlike the REST API, GraphQL uses camel case.</summary>

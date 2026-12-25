@@ -5,6 +5,9 @@ namespace BoardHub.AzureDevOps;
 /// <summary>Typed access to the fields of a work item. Azure DevOps leaves out fields without a value.</summary>
 internal sealed class WorkItemFields(IReadOnlyDictionary<string, JsonElement> fields)
 {
+    public const string AcceptanceCriteriaName = "Microsoft.VSTS.Common.AcceptanceCriteria";
+    public const string ReproductionStepsName = "Microsoft.VSTS.TCM.ReproSteps";
+
     public string Project => Text("System.TeamProject") ?? string.Empty;
 
     public string Type => Text("System.WorkItemType") ?? string.Empty;
@@ -13,8 +16,25 @@ internal sealed class WorkItemFields(IReadOnlyDictionary<string, JsonElement> fi
 
     public string Title => Text("System.Title") ?? string.Empty;
 
+    public string? StateReason => Text("System.Reason");
+
     /// <summary>Bugs have reproduction steps where other types have a description.</summary>
-    public string? Description => Text("System.Description") ?? Text("Microsoft.VSTS.TCM.ReproSteps");
+    public string? Description => Text("System.Description") ?? ReproductionSteps;
+
+    public string? ReproductionSteps => Text(ReproductionStepsName);
+
+    public string? AcceptanceCriteria => Text(AcceptanceCriteriaName);
+
+    public string? Iteration => Text("System.IterationPath");
+
+    public string? Area => Text("System.AreaPath");
+
+    public int? Priority =>
+        fields.TryGetValue("Microsoft.VSTS.Common.Priority", out var value)
+        && value.ValueKind == JsonValueKind.Number
+        && value.TryGetInt32(out var priority)
+            ? priority
+            : null;
 
     public string? CreatedBy => Identity("System.CreatedBy");
 

@@ -32,6 +32,40 @@ public interface IWorkspace
     /// <exception cref="ArgumentException">The identifier is not a positive number.</exception>
     public Task<IWorkItem?> GetWorkItemAsync(string id, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Streams the work items that contain every word of a text, in any order. Both vendors search titles and descriptions.
+    /// GitHub also searches comments, returns the best matches first and stops after 1000 results. Azure DevOps also searches
+    /// acceptance criteria and reproduction steps, and returns the newest items first.
+    /// </summary>
+    /// <param name="text">
+    /// The words to search for, separated by white space. Search operators of the vendor have no special meaning.
+    /// </param>
+    /// <param name="state">Only return items in this state, or null for all items.</param>
+    /// <param name="cancellationToken">Cancels the enumeration.</param>
+    /// <returns>The matching work items, requested while enumerating.</returns>
+    /// <exception cref="ArgumentException">
+    /// The text contains no letters or digits. Thrown by the call itself, not while enumerating.
+    /// </exception>
+    public IAsyncEnumerable<IWorkItem> SearchWorkItemsAsync(
+        string text, WorkItemState? state = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Streams the work items that are linked to a commit itself, leaving out the ones that can't be read. On GitHub, these are
+    /// the issues that the message of the commit closes with a keyword, such as "Fixes #1". On Azure DevOps, these are the items
+    /// with a link to the commit. Empty when there are none or the commit does not exist.
+    /// </summary>
+    /// <remarks>
+    /// Items that are only linked to a pull request with the commit are not included; use
+    /// <see cref="GetPullRequestsByCommitAsync"/> to find those.
+    /// </remarks>
+    /// <param name="commitHash">The hash of the commit, as in <see cref="GetPullRequestsByCommitAsync"/>.</param>
+    /// <param name="cancellationToken">Cancels the enumeration.</param>
+    /// <returns>The linked work items, requested while enumerating.</returns>
+    /// <exception cref="ArgumentException">
+    /// The hash does not have the format the vendor expects. Thrown by the call itself, not while enumerating.
+    /// </exception>
+    public IAsyncEnumerable<IWorkItem> GetWorkItemsByCommitAsync(string commitHash, CancellationToken cancellationToken = default);
+
     /// <summary>Streams the pull requests, newest first. Pages are requested while enumerating.</summary>
     /// <param name="state">Only return pull requests in this state, or null for all pull requests.</param>
     /// <param name="cancellationToken">Cancels the enumeration.</param>
@@ -44,6 +78,18 @@ public interface IWorkspace
     /// <returns>The pull request, or null.</returns>
     /// <exception cref="ArgumentException">The identifier is not a positive number.</exception>
     public Task<IPullRequest?> GetPullRequestAsync(string id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Streams the pull requests that merge a branch into another one, newest first. On GitHub, branches in forks are only
+    /// included when the fork has the same owner as the workspace.
+    /// </summary>
+    /// <param name="branch">The name of the branch, as in <see cref="IPullRequest.SourceBranch"/>.</param>
+    /// <param name="state">Only return pull requests in this state, or null for all pull requests.</param>
+    /// <param name="cancellationToken">Cancels the enumeration.</param>
+    /// <returns>The pull requests from the branch, requested while enumerating.</returns>
+    /// <exception cref="ArgumentException">The name is empty. Thrown by the call itself, not while enumerating.</exception>
+    public IAsyncEnumerable<IPullRequest> GetPullRequestsBySourceBranchAsync(
+        string branch, PullRequestState? state = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Streams the pull requests that contain a commit or whose merge created it, newest first. Empty when there are none or

@@ -27,6 +27,13 @@ await foreach (var pullRequest in workspace.GetPullRequestsByCommitAsync("<full 
     await foreach (var workItem in pullRequest.GetWorkItemsAsync())
         Console.WriteLine($"{pullRequest.Title}: {workItem.Title}");
 }
+
+// The work items a commit links to itself, which also works for commits without a pull request
+var linked = await workspace.GetWorkItemsByCommitAsync("<full commit hash>").ToListAsync();
+
+// The pull requests of a branch, and the work items about a subject
+var current = await workspace.GetPullRequestsBySourceBranchAsync("feature/login", PullRequestState.Open).ToListAsync();
+var found = await workspace.SearchWorkItemsAsync("login timeout").ToListAsync();
 ```
 
 Everything that returns several items is an `IAsyncEnumerable<T>`. Requests are only sent while enumerating, and again for every
@@ -46,6 +53,16 @@ repository has all work items of the project, but only the pull requests of the 
 known: finding the pull requests of a commit then takes a single request, instead of one for every repository in the project.
 The `WorkspacePath` of an item is always that of the project.
 
+The work items of a commit are those linked to the commit itself. On GitHub, those are the issues its message closes with a
+keyword; on Azure DevOps, the work items with a link to the commit. Work items that are only linked to a pull request with the
+commit are not included.
+
+Searching finds the work items that contain every word, in any order. GitHub searches titles, descriptions and comments,
+returns the best matches first and stops after 1000 results. Azure DevOps searches titles, descriptions, acceptance criteria
+and reproduction steps, and returns the newest items first. Only its titles are searched for parts of words too.
+
+GitHub finds the pull requests of a branch only if the branch is in the repository itself or in a fork with the same owner.
+
 Related work items are those linked outside the hierarchy. On Azure DevOps, that is every other type of link between work
 items, custom ones included, but not links to other organizations. On GitHub, it is the issues that block an issue or are
 blocked by it; duplicates and mentions are not included.
@@ -59,6 +76,10 @@ periodically so that DNS changes are picked up.
 | `IWorkItem`    | Issue                                        | Work item                       |
 | Hierarchy      | Sub-issues                                   | Parent and child links          |
 | `Kind`         | Issue type                                   | Work item type                  |
+| `StateReason`  | Why an issue was closed or reopened          | Reason                          |
+| `Iteration`    | Milestone                                    | Iteration path                  |
+| `Area`         | Not available                                | Area path                       |
+| `Priority`, `AcceptanceCriteria`, `ReproductionSteps` | Not available | Fields of the same name |
 | `IPullRequest` | Pull request                                 | Pull request                    |
 | Linked items   | Issues closed by the pull request            | Linked work items               |
 | Related items  | Issue dependencies                           | All other work item links       |

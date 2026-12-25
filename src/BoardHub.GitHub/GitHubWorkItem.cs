@@ -38,6 +38,18 @@ internal sealed class GitHubWorkItem(WebApiClient api, IssueDto issue) : IWorkIt
 
     public string StateName => issue.State;
 
+    public string? StateReason => issue.StateReason;
+
+    public string? AcceptanceCriteria => null;
+
+    public string? ReproductionSteps => null;
+
+    public int? Priority => null;
+
+    public string? Iteration => issue.Milestone?.Title;
+
+    public string? Area => null;
+
     public IReadOnlyList<string> Assignees { get; } = [.. issue.Assignees.Select(user => user.Login)];
 
     private string ApiPath => $"repos/{WorkspacePath}/issues/{Id}";

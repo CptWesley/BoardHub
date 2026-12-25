@@ -15,6 +15,43 @@ public interface IWorkItem : IWorkspaceItem
     /// <summary>The vendor's own name for the state, such as "In Review".</summary>
     public string StateName { get; }
 
+    /// <summary>
+    /// The vendor's own reason for the state, or null when it has none. On GitHub, this tells whether a closed issue was
+    /// "completed", "not_planned" or a "duplicate". On Azure DevOps, the reasons depend on the type of the item.
+    /// </summary>
+    public string? StateReason { get; }
+
+    /// <summary>
+    /// When the item is accepted as done, as stored by the vendor: Markdown or HTML. Null when there are none, and always on
+    /// GitHub, where they can only be part of the description.
+    /// </summary>
+    public string? AcceptanceCriteria { get; }
+
+    /// <summary>
+    /// How to reproduce a bug, as stored by the vendor: Markdown or HTML. Null when there are no such steps, and always on
+    /// GitHub. A bug on Azure DevOps usually has these instead of a description, in which case
+    /// <see cref="IWorkspaceItem.Description"/> returns them too.
+    /// </summary>
+    public string? ReproductionSteps { get; }
+
+    /// <summary>
+    /// The importance of the item, where 1 is the highest, or null when it is not set. Always null on GitHub, which has no
+    /// priorities by default.
+    /// </summary>
+    public int? Priority { get; }
+
+    /// <summary>
+    /// When the item is planned, or null when it is not: the title of the milestone on GitHub, the backslash-separated path of
+    /// the iteration on Azure DevOps.
+    /// </summary>
+    public string? Iteration { get; }
+
+    /// <summary>
+    /// The part of the product or the team the item belongs to: the backslash-separated path of the area on Azure DevOps.
+    /// Always null on GitHub, which only has labels for this.
+    /// </summary>
+    public string? Area { get; }
+
     /// <summary>Who the item is assigned to: logins on GitHub, at most one display name on Azure DevOps.</summary>
     public IReadOnlyList<string> Assignees { get; }
 

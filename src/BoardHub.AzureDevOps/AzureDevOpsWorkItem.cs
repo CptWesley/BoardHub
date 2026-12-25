@@ -48,6 +48,18 @@ internal sealed class AzureDevOpsWorkItem(
 
     public string StateName => fields.State;
 
+    public string? StateReason => fields.StateReason;
+
+    public string? AcceptanceCriteria => fields.AcceptanceCriteria;
+
+    public string? ReproductionSteps => fields.ReproductionSteps;
+
+    public int? Priority => fields.Priority;
+
+    public string? Iteration => fields.Iteration;
+
+    public string? Area => fields.Area;
+
     public IReadOnlyList<string> Assignees { get; } = fields.AssignedTo is { } assignee ? [assignee] : [];
 
     public async Task<IWorkItem?> GetParentAsync(CancellationToken cancellationToken = default)

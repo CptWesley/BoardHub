@@ -9,6 +9,7 @@ internal sealed class ListDto<T>
 
 internal sealed class ProjectDto
 {
+    public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
 }
@@ -40,6 +41,12 @@ internal sealed class QueryResultDto
 internal sealed class WorkItemReferenceDto
 {
     public int Id { get; set; }
+}
+
+internal sealed class ArtifactQueryResultDto
+{
+    /// <summary>The work items by the address of the artifact they link to.</summary>
+    public Dictionary<string, List<WorkItemReferenceDto>> ArtifactUrisQueryResult { get; set; } = [];
 }
 
 internal sealed class WorkItemDto
@@ -97,8 +104,16 @@ internal sealed class PullRequestDto
     public string TargetRefName { get; set; } = string.Empty;
     public RepositoryDto Repository { get; set; } = new();
 
+    /// <summary>The last attempt to merge, which is only a test until the pull request is completed. Null without one.</summary>
+    public CommitReferenceDto? LastMergeCommit { get; set; }
+
     /// <summary>Null when the pull request has no labels.</summary>
     public List<LabelDto>? Labels { get; set; }
+}
+
+internal sealed class CommitReferenceDto
+{
+    public string CommitId { get; set; } = string.Empty;
 }
 
 internal sealed class PullRequestQueryDto
