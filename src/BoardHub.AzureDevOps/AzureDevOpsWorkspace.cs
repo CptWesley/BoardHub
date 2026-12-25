@@ -1,0 +1,158 @@
+using BoardHub.Core;
+using BoardHub.Core.Internal;
+using System.Runtime.CompilerServices;
+
+namespace BoardHub.AzureDevOps;
+
+internal sealed class AzureDevOpsWorkspace(AzureDevOpsOrganization organization, ProjectDto project) : IWorkspace
+{
+    private const int PullRequestPageSize = 100;
+
+    /// <summary>How many repositories to search for a commit at the same time.</summary>
+    private const int MaxConcurrentQueries = 10;
+
+    /// <summary>Descriptions in lists of pull requests are cut off at this length.</summary>
+    private const int ListedDescriptionLength = 400;
+
+    public string Path => $"{organization.Name}/{project.Name}";
+
+    public string Name => project.Name;
+
+    public string? Description => project.Description;
+
+    public Uri Url { get; } = organization.WebUrl(project.Name);
+
+    private string ApiPath => $"{organization.UrlPath(project.Name)}/_apis";
+
+    public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync(
+        WorkItemState? state = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var stateFilter = string.Empty;
+        if (state is not null)
+        {
+            var types = await organization.GetWorkItemTypesAsync(project.Name, cancellationToken).ConfigureAwait(false);
+            var names = types
+                .SelectMany(type => type.States)
+                .Where(candidate => AzureDevOpsOrganization.ToState(candidate) == state)
+                .Select(candidate => $"'{candidate.Name.Replace("'", "''")}'")
+                .Distinct()
+                .ToList();
+            if (names.Count == 0)
+                yield break;
+
+            stateFilter = $" AND [System.State] IN ({string.Join(", ", names)})";
+        }
+
+        // Queries only return ids and have no paging, so continue below the last id that was seen.
+        for (var lastId = int.MaxValue; ;)
+        {
+            var query = $"SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Id] < {lastId}{stateFilter} ORDER BY [System.Id] DESC";
+            var result = await organization.Api.PostAsync<QueryResultDto>(
+                $"{ApiPath}/wit/wiql?$top={AzureDevOpsOrganization.WorkItemBatchSize}&api-version=7.1",
+                new { query },
+                cancellationToken).ConfigureAwait(false);
+            if (result.WorkItems.Count == 0)
+                yield break;
+
+            var ids = result.WorkItems.Select(item => item.Id).ToList();
+            await foreach (var item in organization.GetWorkItemsAsync(ids, cancellationToken).ConfigureAwait(false))
+            {
+                // Two types can use the same state name with a different meaning, so check again per item.
+                if (state is null || item.State == state)
+                    yield return item;
+            }
+
+            if (ids.Count < AzureDevOpsOrganization.WorkItemBatchSize)
+                yield break;
+
+            lastId = ids[ids.Count - 1];
+        }
+    }
+
+    public async Task<IWorkItem?> GetWorkItemAsync(string id, CancellationToken cancellationToken = default)
+    {
+        var item = await organization.Api.FindAsync<WorkItemDto>(
+            $"{ApiPath}/wit/workitems/{Parsing.ItemNumber(id)}?$expand=relations&api-version=7.1", cancellationToken).ConfigureAwait(false);
+        return item is null ? null : await organization.CreateWorkItemAsync(item, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async IAsyncEnumerable<IPullRequest> GetPullRequestsAsync(
+        PullRequestState? state = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var status = state switch
+        {
+            PullRequestState.Open => "active",
+            PullRequestState.Merged => "completed",
+            PullRequestState.Closed => "abandoned",
+            _ => "all",
+        };
+
+        for (var skip = 0; ;)
+        {
+            var page = await organization.Api.GetAsync<ListDto<PullRequestDto>>(
+                $"{ApiPath}/git/pullrequests?searchCriteria.status={status}&$top={PullRequestPageSize}&$skip={skip}&api-version=7.1",
+                cancellationToken).ConfigureAwait(false);
+
+            foreach (var listed in page.Value)
+                yield return await CreatePullRequestAsync(listed, cancellationToken).ConfigureAwait(false);
+
+            if (page.Value.Count < PullRequestPageSize)
+                yield break;
+
+            skip += PullRequestPageSize;
+        }
+    }
+
+    public async Task<IPullRequest?> GetPullRequestAsync(string id, CancellationToken cancellationToken = default)
+    {
+        var pull = await FindPullRequestAsync(Parsing.ItemNumber(id), cancellationToken).ConfigureAwait(false);
+        return pull is null ? null : new AzureDevOpsPullRequest(organization, project, pull);
+    }
+
+    // Not an iterator itself, so that an invalid hash is reported right away instead of when enumerating.
+    public IAsyncEnumerable<IPullRequest> GetPullRequestsByCommitAsync(string commitHash, CancellationToken cancellationToken = default) =>
+        // Azure DevOps rejects anything but full SHA-1 hashes.
+        FindPullRequestsByCommitAsync(Parsing.CommitHash(commitHash, 40, 40), cancellationToken);
+
+    /// <summary>Azure DevOps can only look up commits per repository, so this asks every repository in the project.</summary>
+    private async IAsyncEnumerable<IPullRequest> FindPullRequestsByCommitAsync(
+        string hash,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        string[] items = [hash];
+        var body = new { queries = new[] { new { type = "commit", items }, new { type = "lastMergeCommit", items } } };
+
+        var repositories = await organization.Api.GetAsync<ListDto<RepositoryDto>>(
+            $"{ApiPath}/git/repositories?api-version=7.1", cancellationToken).ConfigureAwait(false);
+
+        // Azure DevOps lists disabled repositories, but responds to requests for them as if they don't exist.
+        var ids = repositories.Value.Where(repository => !repository.IsDisabled).Select(repository => repository.Id).ToList();
+        var found = new Dictionary<int, PullRequestDto>();
+        for (var offset = 0; offset < ids.Count; offset += MaxConcurrentQueries)
+        {
+            var responses = await Task.WhenAll(ids.Skip(offset).Take(MaxConcurrentQueries).Select(id =>
+                organization.Api.PostAsync<PullRequestQueryDto>(
+                    $"{ApiPath}/git/repositories/{id}/pullrequestquery?api-version=7.1", body, cancellationToken))).ConfigureAwait(false);
+
+            // Both queries can find the same pull request.
+            foreach (var pull in responses.SelectMany(response => response.Results).SelectMany(result => result.Values).SelectMany(pulls => pulls))
+                found[pull.PullRequestId] = pull;
+        }
+
+        foreach (var pull in found.Values.OrderByDescending(pull => pull.PullRequestId))
+            yield return await CreatePullRequestAsync(pull, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IPullRequest> CreatePullRequestAsync(PullRequestDto listed, CancellationToken cancellationToken)
+    {
+        var pull = listed.Description?.Length >= ListedDescriptionLength
+            ? await FindPullRequestAsync(listed.PullRequestId, cancellationToken).ConfigureAwait(false) ?? listed
+            : listed;
+        return new AzureDevOpsPullRequest(organization, project, pull);
+    }
+
+    private Task<PullRequestDto?> FindPullRequestAsync(int id, CancellationToken cancellationToken) =>
+        organization.Api.FindAsync<PullRequestDto>($"{ApiPath}/git/pullrequests/{id}?api-version=7.1", cancellationToken);
+}

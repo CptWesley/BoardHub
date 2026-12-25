@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../props/app.props" />
+
+  <ItemGroup>
+    <ProjectReference Include="../BoardHub.AzureDevOps/BoardHub.AzureDevOps.csproj" />
+    <ProjectReference Include="../BoardHub.GitHub/BoardHub.GitHub.csproj" />
+  </ItemGroup>
+
+</Project>

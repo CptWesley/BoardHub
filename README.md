@@ -1,2 +1,89 @@
 # BoardHub
 Abstraction APIs over various git providers boards/tickets/issues.
+
+## Usage
+
+Everything after the constructor is vendor-agnostic and read-only:
+
+```csharp
+IPlatform platform = new GitHubPlatform(new GitHubPatAuthentication(token));
+// or: new AzureDevOpsPlatform(new AzureDevOpsPatAuthentication(token));
+
+// "owner/repository" for GitHub, "organization/project" for Azure DevOps
+var workspace = await platform.GetWorkspaceAsync("owner/repository");
+
+await foreach (var item in workspace!.GetWorkItemsAsync(WorkItemState.Open))
+{
+    var parent = await item.GetParentAsync();
+    var children = await item.GetChildrenAsync().ToListAsync();
+    var related = await item.GetRelatedWorkItemsAsync().ToListAsync();
+    var pullRequests = await item.GetPullRequestsAsync().ToListAsync();
+    var discussions = await item.GetDiscussionsAsync().ToListAsync();
+}
+
+// From a commit to its pull requests, and from those to the issues, tickets or tasks behind them
+await foreach (var pullRequest in workspace.GetPullRequestsByCommitAsync("<full commit hash>"))
+{
+    await foreach (var workItem in pullRequest.GetWorkItemsAsync())
+        Console.WriteLine($"{pullRequest.Title}: {workItem.Title}");
+}
+```
+
+Everything that returns several items is an `IAsyncEnumerable<T>`. Requests are only sent while enumerating, and again for every
+enumeration, so use `ToListAsync` to go over the results more than once. That method is part of .NET 10 and later; for older
+versions, it is in the `System.Linq.AsyncEnumerable` package.
+
+Without an authentication argument, as in `new GitHubPlatform()`, access is anonymous: only public repositories and
+projects can be read, and GitHub applies a much lower rate limit. GitHub also refuses to tell which issues and pull
+requests are linked to each other without authentication.
+
+On GitHub, the work items of a pull request are the issues that merging it closes: those linked manually or with a keyword
+such as `Fixes #1`. Issues that are only mentioned are not included. Likewise, the pull
+requests of an issue are those that close it, not every one that mentions it. On Azure DevOps, finding the pull requests of
+a commit takes a request for every repository in the project.
+
+Related work items are those linked outside the hierarchy. On Azure DevOps, that is every other type of link between work
+items, custom ones included, but not links to other organizations. On GitHub, it is the issues that block an issue or are
+blocked by it; duplicates and mentions are not included.
+
+Platforms are thread-safe and don't need to be disposed. They share one connection pool, whose connections are replaced
+periodically so that DNS changes are picked up.
+
+| BoardHub       | GitHub                                       | Azure DevOps                    |
+|----------------|----------------------------------------------|---------------------------------|
+| `IWorkspace`   | Repository                                   | Project                         |
+| `IWorkItem`    | Issue                                        | Work item                       |
+| Hierarchy      | Sub-issues                                   | Parent and child links          |
+| `Kind`         | Issue type                                   | Work item type                  |
+| `IPullRequest` | Pull request                                 | Pull request                    |
+| Linked items   | Issues closed by the pull request            | Linked work items               |
+| Related items  | Issue dependencies                           | All other work item links       |
+| `IDiscussion`  | Comment, review summary or review thread     | Comment or pull request thread  |
+
+## Interactive sign-in
+
+Instead of supplying a personal access token, users can sign in with a browser, on this or any other device:
+
+```csharp
+Task ShowCode(DeviceCodePrompt prompt, CancellationToken cancellationToken)
+{
+    Console.WriteLine($"Open {prompt.VerificationUri} and enter {prompt.UserCode}");
+    return Task.CompletedTask;
+}
+
+IPlatform gitHub = new GitHubPlatform(new GitHubDeviceFlowAuthentication(clientId, ShowCode));
+IPlatform azureDevOps = new AzureDevOpsPlatform(new AzureDevOpsDeviceFlowAuthentication(clientId, ShowCode, tenant));
+```
+
+The first request shows the code and waits until the user has signed in. Tokens are renewed automatically where the
+vendor supports it; once that is no longer possible, the next request shows a new code. Tokens are only kept in memory, so
+users sign in again after a restart.
+
+The client ID comes from an app you register once with the vendor. No client secret is needed.
+
+- **GitHub**: a GitHub App (recommended) or OAuth app, with *Enable Device Flow* checked. Give a GitHub App read-only access
+  to Issues and Pull requests, and install it on the repositories to read. An OAuth app requests the `repo` scope by
+  default, which includes write access, as GitHub has no read-only scope for private repositories.
+- **Azure DevOps**: a Microsoft Entra app registration with *Allow public client flows* enabled and the delegated Azure
+  DevOps permissions `vso.work` and `vso.code`. Without a tenant, any work or school account can sign in, which requires a
+  multitenant registration. Personal Microsoft accounts are not supported.

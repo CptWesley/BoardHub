@@ -1,0 +1,25 @@
+<Project>
+
+  <Import Project="tests.props" />
+
+  <PropertyGroup>
+    <OutputType>exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup Label="Analyzers">
+    <PackageReference Include="xunit.analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Label="Test core">
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Label="Test core" Condition="'$(UseXunitV2)' != 'true'">
+    <PackageReference Include="xunit.v3.mtp-off" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Label="Test core" Condition="'$(UseXunitV2)' == 'true'">
+    <PackageReference Include="xunit" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

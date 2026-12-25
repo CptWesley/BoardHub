@@ -1,0 +1,154 @@
+using System.Text.Json.Serialization;
+
+namespace BoardHub.GitHub;
+
+internal sealed class RepositoryDto
+{
+    public string FullName { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string HtmlUrl { get; set; } = string.Empty;
+}
+
+internal sealed class UserDto
+{
+    public string Login { get; set; } = string.Empty;
+}
+
+internal sealed class NamedDto
+{
+    public string Name { get; set; } = string.Empty;
+}
+
+internal sealed class BranchDto
+{
+    public string Ref { get; set; } = string.Empty;
+
+    /// <summary>Null when the repository was deleted, which can only happen to the source of a pull request.</summary>
+    public RepositoryDto? Repo { get; set; }
+}
+
+internal sealed class IssueDto
+{
+    public int Number { get; set; }
+    public string RepositoryUrl { get; set; } = string.Empty;
+    public string HtmlUrl { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string? Body { get; set; }
+    public string State { get; set; } = string.Empty;
+    public UserDto? User { get; set; }
+    public List<NamedDto> Labels { get; set; } = [];
+    public List<UserDto> Assignees { get; set; } = [];
+    public NamedDto? Type { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public DateTime? ClosedAt { get; set; }
+
+    /// <summary>Only present when the issue is actually a pull request.</summary>
+    public object? PullRequest { get; set; }
+}
+
+internal sealed class PullRequestDto
+{
+    public int Number { get; set; }
+    public string HtmlUrl { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string? Body { get; set; }
+    public string State { get; set; } = string.Empty;
+    public bool Draft { get; set; }
+    public UserDto? User { get; set; }
+    public List<NamedDto> Labels { get; set; } = [];
+    public BranchDto Head { get; set; } = new();
+    public BranchDto Base { get; set; } = new();
+    public DateTime CreatedAt { get; set; }
+    public DateTime? ClosedAt { get; set; }
+    public DateTime? MergedAt { get; set; }
+}
+
+/// <summary>The response to a GraphQL query for links. Unlike the REST API, GraphQL uses camel case.</summary>
+internal sealed class LinksResponseDto
+{
+    public LinksDataDto? Data { get; set; }
+    public List<GraphQLErrorDto>? Errors { get; set; }
+}
+
+internal sealed class GraphQLErrorDto
+{
+    public string Message { get; set; } = string.Empty;
+}
+
+internal sealed class LinksDataDto
+{
+    public LinksRepositoryDto? Repository { get; set; }
+}
+
+/// <summary>Only has the item that was asked for.</summary>
+internal sealed class LinksRepositoryDto
+{
+    [JsonPropertyName("pullRequest")]
+    public PullRequestLinksDto? PullRequest { get; set; }
+
+    public IssueLinksDto? Issue { get; set; }
+}
+
+internal sealed class PullRequestLinksDto
+{
+    [JsonPropertyName("closingIssuesReferences")]
+    public LinkConnectionDto? ClosingIssuesReferences { get; set; }
+}
+
+internal sealed class IssueLinksDto
+{
+    [JsonPropertyName("closedByPullRequestsReferences")]
+    public LinkConnectionDto? ClosedByPullRequestsReferences { get; set; }
+}
+
+internal sealed class LinkConnectionDto
+{
+    public List<LinkDto?>? Nodes { get; set; }
+}
+
+/// <summary>A linked issue or pull request.</summary>
+internal sealed class LinkDto
+{
+    public int Number { get; set; }
+    public LinkRepositoryDto Repository { get; set; } = new();
+}
+
+internal sealed class LinkRepositoryDto
+{
+    [JsonPropertyName("nameWithOwner")]
+    public string NameWithOwner { get; set; } = string.Empty;
+}
+
+internal sealed class CommentDto
+{
+    public UserDto? User { get; set; }
+    public string? Body { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+internal sealed class ReviewDto
+{
+    public UserDto? User { get; set; }
+    public string? Body { get; set; }
+
+    /// <summary>Null while the review is still being written.</summary>
+    public DateTime? SubmittedAt { get; set; }
+}
+
+internal sealed class ReviewCommentDto
+{
+    public long Id { get; set; }
+
+    /// <summary>The first comment of the thread; null for the first comment itself.</summary>
+    public long? InReplyToId { get; set; }
+    public UserDto? User { get; set; }
+    public string? Body { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>Null when the line is no longer part of the diff.</summary>
+    public int? Line { get; set; }
+    public int? OriginalLine { get; set; }
+}

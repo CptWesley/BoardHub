@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path=".net.csproj" />
+  <Project Path="BoardHub.AzureDevOps/BoardHub.AzureDevOps.csproj" />
+  <Project Path="BoardHub.Tests/BoardHub.Tests.csproj" />
+  <Project Path="BoardHub.Core/BoardHub.Core.csproj" />
+  <Project Path="BoardHub.GitHub/BoardHub.GitHub.csproj" />
+  <Project Path="BoardHub/BoardHub.csproj" />
+</Solution>
