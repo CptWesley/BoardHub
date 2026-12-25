@@ -56,7 +56,7 @@ internal static class Parsing
         return string.IsNullOrWhiteSpace(branch) ? throw new ArgumentException("The name of the branch is empty.", nameof(branch)) : branch;
     }
 
-    /// <summary>Splits a text to search for into words, without the characters that vendors use for quoting.</summary>
+    /// <summary>Splits a text to search for into words, without the characters that vendors use for quoting and wildcards.</summary>
     public static IReadOnlyList<string> SearchWords(string text)
     {
         if (text is null)
@@ -64,7 +64,7 @@ internal static class Parsing
 
         // Vendors don't index punctuation, so a word of nothing else would never be found.
         var words = text
-            .Split([' ', '\t', '\r', '\n', '"', '\\'], StringSplitOptions.RemoveEmptyEntries)
+            .Split([' ', '\t', '\r', '\n', '"', '\\', '*'], StringSplitOptions.RemoveEmptyEntries)
             .Where(word => word.Any(char.IsLetterOrDigit))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();

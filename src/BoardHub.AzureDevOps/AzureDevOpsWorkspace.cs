@@ -15,6 +15,12 @@ internal sealed class AzureDevOpsWorkspace(
     /// <summary>How many repositories to search for a commit at the same time.</summary>
     private const int MaxConcurrentQueries = 10;
 
+    /// <summary>
+    /// How many work items of a query to load first. Loading takes about 0.1 seconds per item, which is wasted when only the first
+    /// few are used, so batches start small and double in size from there.
+    /// </summary>
+    private const int FirstWorkItemBatchSize = 10;
+
     /// <summary>The most artifacts Azure DevOps looks up links to per request.</summary>
     private const int ArtifactBatchSize = 200;
 
@@ -76,10 +82,34 @@ internal sealed class AzureDevOpsWorkspace(
             stateFilter = $" AND [System.State] IN ({string.Join(", ", names)})";
         }
 
-        // Queries only return ids and have no paging, so continue below the last id that was seen.
+        var batchSize = FirstWorkItemBatchSize;
+        await foreach (var ids in QueryWorkItemIdsAsync(stateFilter + conditions, cancellationToken).ConfigureAwait(false))
+        {
+            for (var offset = 0; offset < ids.Count;)
+            {
+                var batch = ids.Skip(offset).Take(batchSize).ToList();
+                await foreach (var item in organization.GetWorkItemsAsync(batch, cancellationToken).ConfigureAwait(false))
+                {
+                    // Two types can use the same state name with a different meaning, so check again per item.
+                    if (state is null || item.State == state)
+                        yield return item;
+                }
+
+                offset += batch.Count;
+                batchSize = Math.Min(batchSize * 2, AzureDevOpsOrganization.WorkItemBatchSize);
+            }
+        }
+    }
+
+    /// <summary>Streams pages with the ids of the work items that match extra conditions, newest first.</summary>
+    private async IAsyncEnumerable<List<int>> QueryWorkItemIdsAsync(
+        string conditions,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        // Queries have no paging, so continue below the last id that was seen.
         for (var lastId = int.MaxValue; ;)
         {
-            var query = $"SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Id] < {lastId}{stateFilter}{conditions} ORDER BY [System.Id] DESC";
+            var query = $"SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Id] < {lastId}{conditions} ORDER BY [System.Id] DESC";
             var result = await organization.Api.PostAsync<QueryResultDto>(
                 $"{ApiPath}/wit/wiql?$top={AzureDevOpsOrganization.WorkItemBatchSize}&api-version=7.1",
                 new { query },
@@ -88,12 +118,7 @@ internal sealed class AzureDevOpsWorkspace(
                 yield break;
 
             var ids = result.WorkItems.Select(item => item.Id).ToList();
-            await foreach (var item in organization.GetWorkItemsAsync(ids, cancellationToken).ConfigureAwait(false))
-            {
-                // Two types can use the same state name with a different meaning, so check again per item.
-                if (state is null || item.State == state)
-                    yield return item;
-            }
+            yield return ids;
 
             if (ids.Count < AzureDevOpsOrganization.WorkItemBatchSize)
                 yield break;
