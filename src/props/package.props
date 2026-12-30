@@ -19,12 +19,14 @@
 
   <PropertyGroup Label="Package info">
     <IsPackable>true</IsPackable>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
     <PackageProjectUrl>https://github.com/CptWesley/BoardHub</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>https://github.com/CptWesley/BoardHub/releases</PackageReleaseNotes>
+    <PackageReleaseNotes>
+- First release: read-only, vendor-agnostic access to the work items, pull requests and discussions of GitHub, GitLab and Azure DevOps, including their self-hosted versions.
+    </PackageReleaseNotes>
     <RepositoryType>git</RepositoryType>
     <RepositoryUrl>https://github.com/CptWesley/BoardHub</RepositoryUrl>
   </PropertyGroup>
