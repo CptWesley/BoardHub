@@ -3,7 +3,7 @@
   <Import Project="common.props" />
 
   <PropertyGroup Label="Target frameworks">
-    <!-- .NET Framework runs the .NET Standard build of the packages. -->
+    <!-- .NET Framework runs the .NET Standard build of the package. -->
     <TargetFrameworks>net48;net5.0;net6.0;net7.0;net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
     <!-- Frameworks that are out of support are targeted on purpose. -->
     <CheckEolTargetFramework>false</CheckEolTargetFramework>

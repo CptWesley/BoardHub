@@ -3,14 +3,12 @@
   <Import Project="../props/xunit.props" />
 
   <ItemGroup>
-    <ProjectReference Include="../BoardHub.AzureDevOps/BoardHub.AzureDevOps.csproj" />
-    <ProjectReference Include="../BoardHub.GitHub/BoardHub.GitHub.csproj" />
-    <ProjectReference Include="../BoardHub.GitLab/BoardHub.GitLab.csproj" />
+    <ProjectReference Include="../BoardHub/BoardHub.csproj" />
   </ItemGroup>
 
-  <!-- Only the .NET Standard build of BoardHub.Core contains this, which just the .NET Framework tests run against. -->
+  <!-- Only the .NET Standard build of BoardHub contains this, which just the .NET Framework tests run against. -->
   <ItemGroup Condition="'$(TargetFramework)' != 'net48'">
-    <Compile Include="../BoardHub.Core/Internal/RotatingHandler.cs" Link="RotatingHandler.cs" />
+    <Compile Include="../BoardHub/Core/Internal/RotatingHandler.cs" Link="RotatingHandler.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
