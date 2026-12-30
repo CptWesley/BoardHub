@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../props/package.props" />
+
+  <PropertyGroup>
+    <Description>Gitea implementation of the BoardHub abstractions, for reading issues, pull requests and discussions.</Description>
+    <PackageTags>git;gitea;issues;pull-requests;boards</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BoardHub.Core/BoardHub.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BoardHub.Forgejo" />
+    <InternalsVisibleTo Include="BoardHub.Tests" />
+  </ItemGroup>
+
+</Project>

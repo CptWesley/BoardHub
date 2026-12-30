@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../props/package.props" />
+
+  <PropertyGroup>
+    <Description>Forgejo implementation of the BoardHub abstractions, for reading issues, pull requests and discussions.</Description>
+    <PackageTags>git;forgejo;codeberg;issues;pull-requests;boards</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BoardHub.Core/BoardHub.Core.csproj" />
+    <!-- Forgejo is a fork of Gitea with nearly the same API, so everything behind the platform is shared. -->
+    <ProjectReference Include="../BoardHub.Gitea/BoardHub.Gitea.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BoardHub.Tests" />
+  </ItemGroup>
+
+</Project>

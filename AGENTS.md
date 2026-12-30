@@ -2,7 +2,7 @@
 
 This file provides guidance to coding agents when working with code in this repository. `CLAUDE.md` only imports it, so make changes here.
 
-BoardHub is a set of .NET libraries that give vendor-agnostic, read-only access to the work items, pull requests and discussions of GitHub, GitLab and Azure DevOps. The `BoardHub` application project is still an empty placeholder.
+BoardHub is a set of .NET libraries that give vendor-agnostic, read-only access to the work items, pull requests and discussions of GitHub, GitLab, Gitea, Forgejo and Azure DevOps. The `BoardHub` application project is still an empty placeholder.
 
 ## Communication Style
 
@@ -63,7 +63,7 @@ dotnet pack src/BoardHub.slnx -c Release -o <directory>
 
 ## Architecture
 
-`BoardHub.Core` has the public interfaces, plus the shared implementation in `Internal/`, which the vendor projects use through `InternalsVisibleTo`. Each vendor project (`BoardHub.GitHub`, `BoardHub.GitLab`, `BoardHub.AzureDevOps`) has the same shape:
+`BoardHub.Core` has the public interfaces, plus the shared implementation in `Internal/`, which the vendor projects use through `InternalsVisibleTo`. Each vendor project (`BoardHub.GitHub`, `BoardHub.GitLab`, `BoardHub.Gitea`, `BoardHub.Forgejo`, `BoardHub.AzureDevOps`) has the same shape:
 
 - `*Platform`: the public entry point. Its internal constructor takes a `Func<HttpClient>`, which is how tests replace the network.
 - `*PlatformOptions`, `I*Authentication` and its PAT and device flow implementations: the rest of the public API.
@@ -80,6 +80,7 @@ Where the vendors differ:
 
 - **GitHub** uses REST. `GitHubLinks` uses GraphQL for links between issues and pull requests, and for parents and children on Enterprise Server, where REST lacks them. REST lists pull requests as issues too, so these have to be filtered out.
 - **GitLab** uses GraphQL for work items and REST for everything else; `GitLabClient` combines the two. Epics belong to groups, so a work item's `WorkspacePath` is not always a workspace that can be opened.
+- **Gitea** and **Forgejo** have their own packages and public types, but `BoardHub.Forgejo` only has those: it references `BoardHub.Gitea` and uses its internal classes for everything else. Their APIs differ slightly, so recognize that by what a response contains, not by the platform. Most lists below an issue or pull request have no `Link` header; read those with `GiteaPaging`. Only the timeline of an issue tells which pull requests close it, so `GiteaLinks` finds the opposite direction in texts.
 - **Azure DevOps** shares `AzureDevOpsOrganization` between the items of an organization. It caches work item types, which are needed to map customizable state names to `WorkItemState`. Work items belong to the project, even when the workspace is a single repository.
 
 The README documents the vendor-specific behavior users see, including a table that maps concepts between vendors. Update it when that behavior changes.
@@ -104,6 +105,6 @@ Tests run a real platform against `StubServer`, which has a queue of responses p
 `BoardHub.IntegrationTests` runs the platforms against real servers in containers, through Testcontainers, so it needs Docker with Linux containers. It only uses the public API, and only runs on the latest framework.
 
 - `SelfHostedServer` is the fixture that starts a container and has the helpers to fill it. `Scenario` describes what every server is filled with, and `SelfHostedTests` has the tests that every vendor must pass on it.
-- To add a vendor, derive a server that gives the image, its settings and `SeedAsync`, and a test class with only what is specific to the vendor. Vendors with the same API, such as Gitea and Forgejo, can share a server class and differ in the image. Set the address of the server (`BaseAddress`) in its settings, as it ends up in links and the platforms refuse to follow those to another origin.
+- To add a vendor, derive a server that gives the image, its settings and `SeedAsync`, and a test class with only what is specific to the vendor. Vendors with the same API can share a server class and differ in the image, as `ForgejoServer` does with `GiteaServer`. Set the address of the server (`BaseAddress`) in its settings, as it ends up in links and the platforms refuse to follow those to another origin.
 - Images are pinned to an exact version, so Docker downloads them once and keeps them. Update the tag in the server class.
-- Set `BOARDHUB_REUSE_CONTAINERS=true` to keep the container running between runs, which skips starting GitLab. Each run creates its own workspace in it. Remove it with `docker rm -f -v boardhub-gitlab` when done, and after changing its image or settings, as the old one still occupies the name and port.
+- Set `BOARDHUB_REUSE_CONTAINERS=true` to keep the container running between runs, which skips starting GitLab. Each run creates its own workspace in it. Remove it with `docker rm -f -v boardhub-gitlab boardhub-gitea boardhub-forgejo` when done, and after changing its image or settings, as the old one still occupies the name and port.

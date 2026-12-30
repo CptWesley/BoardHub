@@ -4,4 +4,4 @@ Every release of the BoardHub packages, newest first. The packages share one ver
 
 ## 1.0.0 (unreleased)
 
-- First release: read-only, vendor-agnostic access to the work items, pull requests and discussions of GitHub, GitLab and Azure DevOps, including their self-hosted versions.
+- First release: read-only, vendor-agnostic access to the work items, pull requests and discussions of GitHub, GitLab, Gitea, Forgejo and Azure DevOps, including their self-hosted versions.

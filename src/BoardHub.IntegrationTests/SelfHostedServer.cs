@@ -116,15 +116,16 @@ public abstract class SelfHostedServer : IAsyncLifetime
     protected Task<JsonElement> PostAsync(string path, object body, CancellationToken cancellationToken) =>
         SendAsync(HttpMethod.Post, path, body, cancellationToken);
 
-    /// <summary>Sends a request to the API of the vendor and returns the JSON of the response.</summary>
+    /// <summary>Sends a request to the API of the vendor and returns the JSON of the response, which can be empty.</summary>
     protected async Task<JsonElement> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
         using var response = await Client().SendAsync(request, cancellationToken);
         var content = await response.Content.ReadAsStringAsync(cancellationToken);
-        return response.IsSuccessStatusCode
-            ? JsonElement.Parse(content)
-            : throw new InvalidOperationException($"{method} {path} failed with {response.StatusCode}: {content}");
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"{method} {path} failed with {response.StatusCode}: {content}");
+
+        return content.Length == 0 ? default : JsonElement.Parse(content);
     }
 
     /// <summary>Repeats a request until its result is as expected, for what servers process in the background.</summary>

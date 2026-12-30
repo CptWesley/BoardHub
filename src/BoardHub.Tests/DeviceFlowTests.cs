@@ -1,5 +1,6 @@
 using BoardHub.AzureDevOps;
 using BoardHub.Core;
+using BoardHub.Gitea;
 using BoardHub.GitHub;
 using BoardHub.GitLab;
 using System.Net;
@@ -237,6 +238,33 @@ public class DeviceFlowTests
 
         Assert.Single(_prompts);
         Assert.Equal("client_id=client&scope=read_api", _server.Requests[0].Body);
+        Assert.Equal("Bearer a", _server.Requests.Last().Authorization);
+    }
+
+    [Fact]
+    public async Task Gitea_SignsInToTheInstanceOfThePlatform()
+    {
+        const string token = "POST /code/login/oauth/access_token";
+        var address = new Uri("https://git.example/code");
+        _server
+            .On("POST /code/login/oauth/device_authorization", Code)
+            .On(token, Pending, HttpStatusCode.BadRequest)
+            .On(token, """{"access_token":"a","token_type":"bearer","expires_in":3600,"refresh_token":"r"}""")
+            .On("GET /code/api/v1/repos/o/r", """{"full_name":"o/r","html_url":"https://git.example/code/o/r"}""");
+        var platform = new GiteaPlatform(
+            new()
+            {
+                BaseAddress = address,
+                Authentication = new GiteaDeviceFlowAuthentication(
+                    "client", PromptAsync, "read:repository read:issue", address, _server.CreateClient),
+                TimeProvider = _time,
+            },
+            _server.CreateClient);
+
+        Assert.NotNull(await platform.GetWorkspaceAsync("o/r", Token));
+
+        Assert.Single(_prompts);
+        Assert.Equal("client_id=client&scope=read%3Arepository+read%3Aissue", _server.Requests[0].Body);
         Assert.Equal("Bearer a", _server.Requests.Last().Authorization);
     }
 

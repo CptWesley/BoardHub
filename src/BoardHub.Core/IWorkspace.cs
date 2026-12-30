@@ -1,8 +1,8 @@
 namespace BoardHub.Core;
 
 /// <summary>
-/// A container of work items and pull requests: a GitHub repository, a GitLab project, an Azure DevOps project or a
-/// repository in such a project.
+/// A container of work items and pull requests: a GitHub, Gitea or Forgejo repository, a GitLab project, an Azure DevOps
+/// project or a repository in such a project.
 /// Work items on Azure DevOps belong to the project, so a repository there has all work items of its project, but only its own
 /// pull requests.
 /// </summary>
@@ -35,8 +35,8 @@ public interface IWorkspace
 
     /// <summary>
     /// Streams the work items that contain every word of a text in their title or description, in any order. GitHub also
-    /// searches comments, returns the best matches first and stops after 1000 results. GitLab and Azure DevOps
-    /// return the newest items first. GitLab only finds whole words.
+    /// searches comments, returns the best matches first and stops after 1000 results. Other vendors return the
+    /// newest items first. GitLab only finds whole words, and so do some instances of Gitea and Forgejo.
     /// </summary>
     /// <param name="text">
     /// The words to search for, separated by white space. Search operators of the vendor have no special meaning.
@@ -51,9 +51,9 @@ public interface IWorkspace
         string text, WorkItemState? state = null, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Streams the work items that are linked to a commit itself, leaving out the ones that can't be read. On GitHub and
-    /// GitLab, these are the issues that the message of the commit closes with a keyword, such as "Fixes #1". On Azure DevOps,
-    /// these are the items with a link to the commit. Empty when there are none or the commit does not exist.
+    /// Streams the work items that are linked to a commit itself, leaving out the ones that can't be read. On Azure
+    /// DevOps, these are the items with a link to the commit. On other vendors, these are the issues that the message of the
+    /// commit closes with a keyword, such as "Fixes #1". Empty when there are none or the commit does not exist.
     /// </summary>
     /// <remarks>
     /// Items that are only linked to a pull request with the commit are not included; use
@@ -82,7 +82,7 @@ public interface IWorkspace
 
     /// <summary>
     /// Streams the pull requests that merge a branch into another one, newest first. On GitHub, branches in forks are only
-    /// included when the fork has the same owner as the workspace.
+    /// included when the fork has the same owner as the workspace. On Gitea, branches in forks are not included.
     /// </summary>
     /// <param name="branch">The name of the branch, as in <see cref="IPullRequest.SourceBranch"/>.</param>
     /// <param name="state">Only return pull requests in this state, or null for all pull requests.</param>
@@ -94,10 +94,11 @@ public interface IWorkspace
 
     /// <summary>
     /// Streams the pull requests that contain a commit or whose merge created it, newest first. Empty when there are none or
-    /// the commit does not exist.
+    /// the commit does not exist. On Gitea and Forgejo, this takes a request for most pull requests of the workspace, so stop
+    /// enumerating when one is enough.
     /// </summary>
     /// <param name="commitHash">
-    /// The hash of the commit. A full hash works everywhere. GitHub and GitLab also accept an abbreviated one, but
+    /// The hash of the commit. A full hash works everywhere. All vendors but Azure DevOps also accept an abbreviated one, but
     /// GitHub treats it as not existing when it matches several commits.
     /// </param>
     /// <param name="cancellationToken">Cancels the enumeration.</param>

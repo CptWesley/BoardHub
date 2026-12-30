@@ -26,8 +26,8 @@ public interface IPullRequest : IWorkspaceItem
 
     /// <summary>
     /// Streams the work items linked to this pull request, leaving out the ones that can't be read. GitHub does not allow
-    /// this anonymously. GitHub and GitLab only link the issues that merging the pull request closes, not every issue it
-    /// mentions.
+    /// this anonymously. GitHub, GitLab, Gitea and Forgejo only link the issues that merging the pull request closes, not every
+    /// issue it mentions.
     /// </summary>
     /// <param name="cancellationToken">Cancels the enumeration.</param>
     /// <returns>The linked work items, requested while enumerating.</returns>

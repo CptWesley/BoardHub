@@ -5,4 +5,5 @@ Index of past-session lessons, referenced from the **Lessons Learned Previous Se
 Verify any file/type/command still exists before relying on an entry.
 
 <!-- Entry format: - [YYYY-MM-DD-short-topic.md](YYYY-MM-DD-short-topic.md): one short sentence. -->
+- [2026-12-30-gitea-forgejo.md](2026-12-30-gitea-forgejo.md): where the APIs of Gitea and Forgejo deviate from their documentation and each other, and what that broke.
 - [2026-12-30-integration-tests-containers.md](2026-12-30-integration-tests-containers.md): running platforms against GitLab in a container, and what Gitea and Forgejo need.

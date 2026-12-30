@@ -22,7 +22,7 @@ public interface IWorkspaceItem
     /// </summary>
     public string? Description { get; }
 
-    /// <summary>Who created the item: a login on GitHub and GitLab, a display name on Azure DevOps.</summary>
+    /// <summary>Who created the item: a display name on Azure DevOps, a login on other vendors.</summary>
     public string Author { get; }
 
     /// <summary>The names of the labels on the item; Azure DevOps calls these tags on work items.</summary>

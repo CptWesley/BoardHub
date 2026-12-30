@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -187,7 +188,9 @@ internal sealed class WebApiClient(
     {
         try
         {
+            // Gitea can send null instead of an empty list.
             return JsonSerializer.Deserialize<T>(json, jsonOptions)
+                ?? (typeof(IList).IsAssignableFrom(typeof(T)) ? JsonSerializer.Deserialize<T>("[]", jsonOptions) : null)
                 ?? throw new PlatformException($"{baseAddress.Host} responded with an empty document.", status);
         }
         catch (JsonException exception)

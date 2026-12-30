@@ -8,9 +8,11 @@ Everything after the constructor is vendor-agnostic and read-only:
 ```csharp
 IPlatform platform = new GitHubPlatform(new() { Authentication = new GitHubPatAuthentication(token) });
 // or: new GitLabPlatform(new() { Authentication = new GitLabPatAuthentication(token) });
+// or: new GiteaPlatform(new() { Authentication = new GiteaPatAuthentication(token) });
+// or: new ForgejoPlatform(new() { Authentication = new ForgejoPatAuthentication(token) });
 // or: new AzureDevOpsPlatform(new() { Authentication = new AzureDevOpsPatAuthentication(token) });
 
-// "owner/repository" for GitHub, "group/project" or "group/subgroup/project" for GitLab,
+// "owner/repository" for GitHub, Gitea and Forgejo, "group/project" or "group/subgroup/project" for GitLab,
 // "organization/project" or "organization/project/repository" for Azure DevOps
 var workspace = await platform.GetWorkspaceAsync("owner/repository");
 
@@ -57,46 +59,54 @@ items of a merge request are the issues that merging it closes, and those of a c
 according to the default closing pattern of GitLab, such as `Closes #1, #2 and group/project#3`. The custom statuses and
 iterations of paid tiers are not available: `StateName` is `open` or `closed`, and `Iteration` is the milestone.
 
+On Gitea and Forgejo, the work items of a pull request are the issues that merging it closes: those that its title, description
+or comments refer to with a keyword, such as `Fixes #1`, assuming that the instance uses the default keywords. Issues have no
+types and no hierarchy, so their `Kind` is always `Issue`, and they never have a parent or children. Neither vendor can tell
+which pull requests contain a commit, so finding those takes a request for most pull requests of the repository. They are
+returned as soon as they are found, newest first, so stop enumerating when one is enough.
+
 On Azure DevOps, a workspace is a project or one of its repositories. Work items belong to the project, so the workspace of a
 repository has all work items of the project, but only the pull requests of the repository. Use it when the repository is
 known: finding the pull requests of a commit then takes a single request, instead of one for every repository in the project.
 The `WorkspacePath` of an item is always that of the project.
 
-The work items of a commit are those linked to the commit itself. On GitHub, those are the issues its message closes with a
-keyword; on Azure DevOps, the work items with a link to the commit. Work items that are only linked to a pull request with the
-commit are not included.
+The work items of a commit are those linked to the commit itself. On GitHub, Gitea and Forgejo, those are the issues its
+message closes with a keyword; on Azure DevOps, the work items with a link to the commit. Work items that are only linked to a
+pull request with the commit are not included.
 
 Azure DevOps has separate fields for the reproduction steps and acceptance criteria of a work item, which other vendors keep in
 the description. The `Description` therefore includes them, each below a heading.
 
 Searching finds the work items that contain every word in their title or description, in any order. GitHub also searches
 comments, returns the best matches first and stops after 1000 results. GitLab returns the newest items first and only finds
-whole words. Azure DevOps returns the newest items first, and only finds parts of words in titles.
+whole words. Azure DevOps returns the newest items first, and only finds parts of words in titles. Gitea and Forgejo return the
+newest items first; whether they find parts of words depends on the version and the search engine of the instance.
 
 GitHub finds the pull requests of a branch only if the branch is in the repository itself or in a fork with the same owner.
+Gitea only finds those of branches in the repository itself, while Forgejo includes all forks.
 
 Related work items are those linked outside the hierarchy. On Azure DevOps, that is every other type of link between work
 items, custom ones included, but not links to other organizations. On GitHub, it is the issues that block an issue or are
-blocked by it; duplicates and mentions are not included. On GitLab, it is the linked items, whether they are related, blocking
-or blocked.
+blocked by it; duplicates and mentions are not included. On Gitea and Forgejo, it is the issues that an issue depends on or
+that depend on it. On GitLab, it is the linked items, whether they are related, blocking or blocked.
 
 Platforms are thread-safe and don't need to be disposed. They share one connection pool, whose connections are replaced
 periodically so that DNS changes are picked up.
 
-| BoardHub       | GitHub                                       | GitLab                                | Azure DevOps                    |
-|----------------|----------------------------------------------|---------------------------------------|---------------------------------|
-| `IWorkspace`   | Repository                                   | Project                               | Project or repository           |
-| `IWorkItem`    | Issue                                        | Work item: issue, task, epic, etc.    | Work item                       |
-| Hierarchy      | Sub-issues                                   | Parent and child items                | Parent and child links          |
-| `Kind`         | Issue type                                   | Work item type                        | Work item type                  |
-| `StateReason`  | Why an issue was closed or reopened          | Not available                         | Reason                          |
-| `Iteration`    | Milestone                                    | Milestone                             | Iteration path                  |
-| `Areas`        | Not available                                | Not available                         | Area path                       |
-| `Priority`     | Not available                                | Not available                         | Priority                        |
-| `IPullRequest` | Pull request                                 | Merge request                         | Pull request                    |
-| Linked items   | Issues closed by the pull request            | Issues closed by the merge request    | Linked work items               |
-| Related items  | Issue dependencies                           | Linked items                          | All other work item links       |
-| `IDiscussion`  | Comment, review summary or review thread     | Comment or thread, not system notes   | Comment or pull request thread  |
+| BoardHub       | GitHub                                       | GitLab                                | Gitea and Forgejo                        | Azure DevOps                    |
+|----------------|----------------------------------------------|---------------------------------------|------------------------------------------|---------------------------------|
+| `IWorkspace`   | Repository                                   | Project                               | Repository                               | Project or repository           |
+| `IWorkItem`    | Issue                                        | Work item: issue, task, epic, etc.    | Issue                                    | Work item                       |
+| Hierarchy      | Sub-issues                                   | Parent and child items                | Not available                            | Parent and child links          |
+| `Kind`         | Issue type                                   | Work item type                        | Always an issue                          | Work item type                  |
+| `StateReason`  | Why an issue was closed or reopened          | Not available                         | Not available                            | Reason                          |
+| `Iteration`    | Milestone                                    | Milestone                             | Milestone                                | Iteration path                  |
+| `Areas`        | Not available                                | Not available                         | Not available                            | Area path                       |
+| `Priority`     | Not available                                | Not available                         | Not available                            | Priority                        |
+| `IPullRequest` | Pull request                                 | Merge request                         | Pull request                             | Pull request                    |
+| Linked items   | Issues closed by the pull request            | Issues closed by the merge request    | Issues closed by the pull request        | Linked work items               |
+| Related items  | Issue dependencies                           | Linked items                          | Issue dependencies                       | All other work item links       |
+| `IDiscussion`  | Comment, review summary or review thread     | Comment or thread, not system notes   | Comment, review summary or review thread | Comment or pull request thread  |
 
 ## GitHub Enterprise Server
 
@@ -127,6 +137,22 @@ IPlatform platform = new GitLabPlatform(new()
 ```
 
 Personal, group and project access tokens all work, and need the `read_api` scope.
+
+## Gitea and Forgejo
+
+Each has its own package: `GiteaPlatform` in `BoardHub.Gitea` reads from gitea.com by default, and `ForgejoPlatform` in
+`BoardHub.Forgejo` from codeberg.org. To read from another instance, set its address. Gitea 1.22 or Forgejo 9 or later is
+required.
+
+```csharp
+IPlatform platform = new ForgejoPlatform(new()
+{
+    BaseAddress = new Uri("https://git.example.com"),
+    Authentication = new ForgejoPatAuthentication(token),
+});
+```
+
+Access tokens need the scopes `read:repository` and `read:issue`.
 
 ## Azure DevOps Server
 
@@ -212,6 +238,10 @@ IPlatform gitLab = new GitLabPlatform(new()
 {
     Authentication = new GitLabDeviceFlowAuthentication(clientId, ShowCode),
 });
+IPlatform gitea = new GiteaPlatform(new()
+{
+    Authentication = new GiteaDeviceFlowAuthentication(clientId, ShowCode),
+});
 IPlatform azureDevOps = new AzureDevOpsPlatform(new()
 {
     Authentication = new AzureDevOpsDeviceFlowAuthentication(clientId, ShowCode, tenant),
@@ -234,6 +264,9 @@ The client ID comes from an app you register once with the vendor. No client sec
   Server, register the app on the server, and pass its address to `GitHubDeviceFlowAuthentication` as well as to the platform.
 - **GitLab**: an OAuth application of a user, group or instance with the `read_api` scope, and with *Confidential* unchecked.
   For a self-managed instance, pass its address to `GitLabDeviceFlowAuthentication` as well as to the platform.
+- **Gitea**: an OAuth2 application of a user, organization or instance, with *Confidential Client* unchecked and the device flow
+  enabled. Requires Gitea 29 or later. For another instance than gitea.com, pass its address to `GiteaDeviceFlowAuthentication` as
+  well as to the platform. Forgejo does not support this.
 - **Azure DevOps**: a Microsoft Entra app registration with *Allow public client flows* enabled and the delegated Azure
   DevOps permissions `vso.work` and `vso.code`. Without a tenant, any work or school account can sign in, which requires a
   multitenant registration. Personal Microsoft accounts and Azure DevOps Server are not supported.

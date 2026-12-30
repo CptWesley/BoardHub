@@ -4,6 +4,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../BoardHub.AzureDevOps/BoardHub.AzureDevOps.csproj" />
+    <ProjectReference Include="../BoardHub.Forgejo/BoardHub.Forgejo.csproj" />
+    <ProjectReference Include="../BoardHub.Gitea/BoardHub.Gitea.csproj" />
     <ProjectReference Include="../BoardHub.GitHub/BoardHub.GitHub.csproj" />
     <ProjectReference Include="../BoardHub.GitLab/BoardHub.GitLab.csproj" />
   </ItemGroup>
