@@ -24,7 +24,9 @@
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
     <PackageProjectUrl>https://github.com/CptWesley/BoardHub</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>https://github.com/CptWesley/BoardHub/releases</PackageReleaseNotes>
+    <PackageReleaseNotes>
+- First release: read-only, vendor-agnostic access to the work items, pull requests and discussions of GitHub, GitLab and Azure DevOps, including their self-hosted versions.
+    </PackageReleaseNotes>
     <RepositoryType>git</RepositoryType>
     <RepositoryUrl>https://github.com/CptWesley/BoardHub</RepositoryUrl>
   </PropertyGroup>

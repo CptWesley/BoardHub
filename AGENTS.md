@@ -50,6 +50,15 @@ dotnet pack src/BoardHub.slnx -c Release -o <directory>
 - Packing validates that the API is the same on all target frameworks, and rewrites the tracked `CompatibilitySuppressions.xml` files when the public API has changed. Review that diff instead of editing the files by hand.
 - Tests write coverage to `/testresults` at the root of the drive, unless `CollectCoverage` is false.
 
+## Versions and Release Notes
+
+`CHANGELOG.md` holds every version's notes, newest first, and the top entry is also the `PackageReleaseNotes` in `src/props/package.props`, word for word (XML-escaped there). All packages share that file's `<Version>` and notes, so name the vendor when a change affects only one. A change users notice (an API, an option, a fix, a README section) gets a line in both, written as the existing ones are: what it does now, and what it did before for a fix. Refactorings, tests and CI changes get none.
+
+- Before adding a note, check whether the `<Version>` in `package.props` is already published: `curl -s https://api.nuget.org/v3-flatcontainer/boardhub.core/index.json` lists nuget.org's versions (a 404 means none are), and `git tag -l v<version>` shows whether it was tagged. A tag counts as released even when nuget.org lacks the version.
+- If it is unpublished, add the note to its entry, marked `(unreleased)`, and leave the version as it is.
+- If it is published, bump it yourself: the patch for fixes only, the minor for new features or changed behavior (before 1.0, also for breaking changes). Start a new `(unreleased)` entry at the top of `CHANGELOG.md`, and replace `PackageReleaseNotes` with it, so `package.props` only carries the new version's notes.
+- On release, replace `(unreleased)` with the date of the tag.
+
 ## Architecture
 
 `BoardHub.Core` has the public interfaces, plus the shared implementation in `Internal/`, which the vendor projects use through `InternalsVisibleTo`. Each vendor project (`BoardHub.GitHub`, `BoardHub.GitLab`, `BoardHub.AzureDevOps`) has the same shape:
