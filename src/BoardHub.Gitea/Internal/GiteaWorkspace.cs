@@ -2,7 +2,7 @@ using BoardHub.Core;
 using BoardHub.Core.Internal;
 using System.Runtime.CompilerServices;
 
-namespace BoardHub.Gitea;
+namespace BoardHub.Gitea.Internal;
 
 internal sealed class GiteaWorkspace(WebApiClient api, RepositoryDto repository) : IWorkspace
 {

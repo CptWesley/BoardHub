@@ -1,7 +1,7 @@
 using BoardHub.Core;
 using BoardHub.Core.Internal;
 
-namespace BoardHub.Gitea;
+namespace BoardHub.Gitea.Internal;
 
 internal static class GiteaMapping
 {

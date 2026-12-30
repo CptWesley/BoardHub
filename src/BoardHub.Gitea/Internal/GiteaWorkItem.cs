@@ -3,7 +3,7 @@ using BoardHub.Core.Internal;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 
-namespace BoardHub.Gitea;
+namespace BoardHub.Gitea.Internal;
 
 internal sealed class GiteaWorkItem(WebApiClient api, IssueDto issue) : IWorkItem
 {

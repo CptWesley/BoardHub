@@ -1,6 +1,6 @@
 using BoardHub.Core;
 using BoardHub.Core.Internal;
-using BoardHub.Gitea;
+using BoardHub.Gitea.Internal;
 
 namespace BoardHub.Forgejo;
 
@@ -22,7 +22,7 @@ public sealed class ForgejoPlatform : IPlatform
     {
     }
 
-    internal ForgejoPlatform(ForgejoPlatformOptions? options, Func<HttpClient> createClient) => _api = GiteaPlatform.CreateApi(
+    internal ForgejoPlatform(ForgejoPlatformOptions? options, Func<HttpClient> createClient) => _api = GiteaApi.CreateClient(
         Parsing.BaseAddress(options?.BaseAddress ?? DefaultAddress, nameof(options)),
         options?.Authentication is { } authentication ? authentication.AuthenticateAsync : null,
         options?.Cache,
@@ -34,5 +34,5 @@ public sealed class ForgejoPlatform : IPlatform
 
     /// <inheritdoc/>
     public Task<IWorkspace?> GetWorkspaceAsync(string path, CancellationToken cancellationToken = default) =>
-        GiteaPlatform.FindWorkspaceAsync(_api, path, cancellationToken);
+        GiteaApi.FindWorkspaceAsync(_api, path, cancellationToken);
 }

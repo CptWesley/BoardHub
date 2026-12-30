@@ -9,8 +9,11 @@
 
   <ItemGroup>
     <ProjectReference Include="../BoardHub.Core/BoardHub.Core.csproj" />
-    <!-- Forgejo is a fork of Gitea with nearly the same API, so everything behind the platform is shared. -->
-    <ProjectReference Include="../BoardHub.Gitea/BoardHub.Gitea.csproj" />
+  </ItemGroup>
+
+  <!-- Forgejo is a fork of Gitea with nearly the same API. Sharing the source keeps this package independent of the other. -->
+  <ItemGroup>
+    <Compile Include="../BoardHub.Gitea/Internal/*.cs" LinkBase="Internal" />
   </ItemGroup>
 
   <ItemGroup>

@@ -2,7 +2,7 @@ using BoardHub.Core.Internal;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace BoardHub.Gitea;
+namespace BoardHub.Gitea.Internal;
 
 /// <summary>Finds the issues that a pull request or commit closes, which Gitea only exposes from the side of the issue.</summary>
 internal static class GiteaLinks

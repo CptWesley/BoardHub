@@ -12,7 +12,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="BoardHub.Forgejo" />
     <InternalsVisibleTo Include="BoardHub.Tests" />
   </ItemGroup>
 

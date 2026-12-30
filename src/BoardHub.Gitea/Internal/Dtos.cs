@@ -1,4 +1,4 @@
-namespace BoardHub.Gitea;
+namespace BoardHub.Gitea.Internal;
 
 internal sealed class RepositoryDto
 {

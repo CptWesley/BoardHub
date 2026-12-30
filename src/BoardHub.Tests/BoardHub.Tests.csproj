@@ -4,7 +4,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../BoardHub.AzureDevOps/BoardHub.AzureDevOps.csproj" />
-    <ProjectReference Include="../BoardHub.Forgejo/BoardHub.Forgejo.csproj" />
+    <!-- Has the same internal classes as BoardHub.Gitea, which would be ambiguous without the alias. -->
+    <ProjectReference Include="../BoardHub.Forgejo/BoardHub.Forgejo.csproj" Aliases="Forgejo" />
     <ProjectReference Include="../BoardHub.Gitea/BoardHub.Gitea.csproj" />
     <ProjectReference Include="../BoardHub.GitHub/BoardHub.GitHub.csproj" />
     <ProjectReference Include="../BoardHub.GitLab/BoardHub.GitLab.csproj" />

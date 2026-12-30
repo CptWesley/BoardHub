@@ -1,7 +1,7 @@
 using BoardHub.Core.Internal;
 using System.Runtime.CompilerServices;
 
-namespace BoardHub.Gitea;
+namespace BoardHub.Gitea.Internal;
 
 internal static class GiteaPaging
 {
