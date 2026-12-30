@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace BoardHub.Gitea.Internal;
 
-/// <summary>What the platforms of Gitea and Forgejo share. This folder is compiled into the packages of both.</summary>
+/// <summary>What the platforms of Gitea and Forgejo share.</summary>
 internal static class GiteaApi
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };

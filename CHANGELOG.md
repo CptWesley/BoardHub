@@ -1,6 +1,6 @@
 # Changelog
 
-Every release of the BoardHub packages, newest first. The packages share one version. The entry of the latest version is also their `PackageReleaseNotes` in `src/props/package.props`, which nuget.org shows.
+Every release of the BoardHub package, newest first. The entry of the latest version is also its `PackageReleaseNotes` in `src/props/package.props`, which nuget.org shows.
 
 ## 1.0.0 (unreleased)
 

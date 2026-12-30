@@ -2,7 +2,7 @@
 
 This file provides guidance to coding agents when working with code in this repository. `CLAUDE.md` only imports it, so make changes here.
 
-BoardHub is a set of .NET libraries that give vendor-agnostic, read-only access to the work items, pull requests and discussions of GitHub, GitLab, Gitea, Forgejo and Azure DevOps. The `BoardHub` application project is still an empty placeholder.
+BoardHub is a .NET library that gives vendor-agnostic, read-only access to the work items, pull requests and discussions of GitHub, GitLab, Gitea, Forgejo and Azure DevOps. It is one project and one package, `src/BoardHub`, with a folder and namespace per vendor.
 
 ## Communication Style
 
@@ -49,21 +49,21 @@ dotnet pack src/BoardHub.slnx -c Release -o <directory>
 
 - **Build the solution, not a single project.** The analyzer configuration is found through `$(SolutionDir)`, which is undefined when building a `.csproj`; that build ignores `src/analyzers-config.ini` and reports hundreds of irrelevant StyleCop warnings.
 - There is no separate lint step: analyzers run during the build. The only expected warnings are `Proj0212` and `Proj0213` (missing package icon) and `Proj3000` (BOM in `.net.csproj`). Use `--no-incremental` to see the warnings of projects that are already up to date.
-- Packing validates that the API is the same on all target frameworks, and rewrites the tracked `CompatibilitySuppressions.xml` files when the public API has changed. Review that diff instead of editing the files by hand.
+- Packing validates that the API is the same on all target frameworks, and rewrites the tracked `CompatibilitySuppressions.xml` when the public API has changed. Review that diff instead of editing the file by hand.
 - Tests write coverage to `/testresults` at the root of the drive, unless `CollectCoverage` is false.
 
 ## Versions and Release Notes
 
-`CHANGELOG.md` holds every version's notes, newest first, and the top entry is also the `PackageReleaseNotes` in `src/props/package.props`, word for word (XML-escaped there). All packages share that file's `<Version>` and notes, so name the vendor when a change affects only one. A change users notice (an API, an option, a fix, a README section) gets a line in both, written as the existing ones are: what it does now, and what it did before for a fix. Refactorings, tests and CI changes get none.
+`CHANGELOG.md` holds every version's notes, newest first, and the top entry is also the `PackageReleaseNotes` in `src/props/package.props`, word for word (XML-escaped there). Name the vendor when a change affects only one. A change users notice (an API, an option, a fix, a README section) gets a line in both, written as the existing ones are: what it does now, and what it did before for a fix. Refactorings, tests and CI changes get none.
 
-- Before adding a note, check whether the `<Version>` in `package.props` is already published: `curl -s https://api.nuget.org/v3-flatcontainer/boardhub.core/index.json` lists nuget.org's versions (a 404 means none are), and `git tag -l v<version>` shows whether it was tagged. A tag counts as released even when nuget.org lacks the version.
+- Before adding a note, check whether the `<Version>` in `package.props` is already published: `curl -s https://api.nuget.org/v3-flatcontainer/boardhub/index.json` lists nuget.org's versions (a 404 means none are), and `git tag -l v<version>` shows whether it was tagged. A tag counts as released even when nuget.org lacks the version.
 - If it is unpublished, add the note to its entry, marked `(unreleased)`, and leave the version as it is.
 - If it is published, bump it yourself: the patch for fixes only, the minor for new features or changed behavior, the major for breaking changes. Start a new `(unreleased)` entry at the top of `CHANGELOG.md`, and replace `PackageReleaseNotes` with it, so `package.props` only carries the new version's notes.
 - On release, replace `(unreleased)` with the date of the tag.
 
 ## Architecture
 
-`BoardHub.Core` has the public interfaces, plus the shared implementation in `Internal/`, which the vendor projects use through `InternalsVisibleTo`. Each vendor project (`BoardHub.GitHub`, `BoardHub.GitLab`, `BoardHub.Gitea`, `BoardHub.Forgejo`, `BoardHub.AzureDevOps`) has the same shape:
+`Core` has the public interfaces, plus the shared implementation in `Core/Internal`. The vendor folders (`GitHub`, `GitLab`, `Gitea`, `Forgejo`, `AzureDevOps`) only use `Core`, never each other, apart from Forgejo as described below. The compiler does not guard that. Each has the same shape:
 
 - `*Platform`: the public entry point. Its internal constructor takes a `Func<HttpClient>`, which is how tests replace the network.
 - `*PlatformOptions`, `I*Authentication` and its PAT and device flow implementations: the rest of the public API.
@@ -80,19 +80,19 @@ Where the vendors differ:
 
 - **GitHub** uses REST. `GitHubLinks` uses GraphQL for links between issues and pull requests, and for parents and children on Enterprise Server, where REST lacks them. REST lists pull requests as issues too, so these have to be filtered out.
 - **GitLab** uses GraphQL for work items and REST for everything else; `GitLabClient` combines the two. Epics belong to groups, so a work item's `WorkspacePath` is not always a workspace that can be opened.
-- **Gitea** and **Forgejo** have their own, independent packages and public types. Everything else is in `BoardHub.Gitea/Internal`, whose source files `BoardHub.Forgejo` compiles too, so never use the public types of either vendor there. Their APIs differ slightly, so recognize that by what a response contains, not by the platform. Most lists below an issue or pull request have no `Link` header; read those with `GiteaPaging`. Only the timeline of an issue tells which pull requests close it, so `GiteaLinks` finds the opposite direction in texts.
+- **Gitea** and **Forgejo** have their own, independent public types. Everything else is in `Gitea/Internal`, which both use, so never use the public types of either vendor there. Their APIs differ slightly, so recognize that by what a response contains, not by the platform. Most lists below an issue or pull request have no `Link` header; read those with `GiteaPaging`. Only the timeline of an issue tells which pull requests close it, so `GiteaLinks` finds the opposite direction in texts.
 - **Azure DevOps** shares `AzureDevOpsOrganization` between the items of an organization. It caches work item types, which are needed to map customizable state names to `WorkItemState`. Work items belong to the project, even when the workspace is a single repository.
 
 The README documents the vendor-specific behavior users see, including a table that maps concepts between vendors. Update it when that behavior changes.
 
 ## Conventions
 
-- The packages target `netstandard2.0` and `net5.0` through `net11.0` with C# 15, so newer syntax is fine but newer APIs often are not. Put replacements for missing members in `Core/Internal/Polyfills.cs`.
+- The package targets `netstandard2.0` and `net5.0` through `net11.0` with C# 15, so newer syntax is fine but newer APIs often are not. Put replacements for missing members in `Core/Internal/Polyfills.cs`.
 - Get the time from the `TimeProvider` of the platform, never from the system clock.
 - Methods that return `IAsyncEnumerable` and validate arguments are not iterators themselves; they validate, then call a private iterator, so that invalid arguments throw right away instead of when enumerating. Use the `Parsing` helpers for validation.
-- Use `ConfigureAwait(false)` on every await in the libraries.
-- Package versions live in `src/Directory.Packages.props`. The versions in the group "Dependencies of the packages" are deliberately the lowest that work, as consumers can't use older ones; don't update them routinely.
-- Shared project settings live in `src/props`: `package.props` for libraries, `xunit.props` for tests, `app.props` for applications.
+- Use `ConfigureAwait(false)` on every await in the library.
+- Package versions live in `src/Directory.Packages.props`. The versions in the group "Dependencies of the package" are deliberately the lowest that work, as consumers can't use older ones; don't update them routinely.
+- Shared project settings live in `src/props`: `package.props` for the library, `xunit.props` for tests.
 
 ## Tests
 

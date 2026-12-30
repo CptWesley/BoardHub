@@ -1,6 +1,15 @@
 # BoardHub
 Abstraction APIs over various git providers boards/tickets/issues.
 
+## Installation
+
+```sh
+dotnet add package BoardHub
+```
+
+The package supports every platform. The shared interfaces are in the namespace `BoardHub.Core`, and those of each platform in
+`BoardHub.GitHub`, `BoardHub.GitLab`, `BoardHub.Gitea`, `BoardHub.Forgejo` and `BoardHub.AzureDevOps`.
+
 ## Usage
 
 Everything after the constructor is vendor-agnostic and read-only:
@@ -140,7 +149,7 @@ Personal, group and project access tokens all work, and need the `read_api` scop
 
 ## Gitea and Forgejo
 
-Each has its own package: `GiteaPlatform` in `BoardHub.Gitea` reads from gitea.com by default, and `ForgejoPlatform` in
+Each has its own platform: `GiteaPlatform` in `BoardHub.Gitea` reads from gitea.com by default, and `ForgejoPlatform` in
 `BoardHub.Forgejo` from codeberg.org. To read from another instance, set its address. Gitea 1.22 or Forgejo 9 or later is
 required.
 

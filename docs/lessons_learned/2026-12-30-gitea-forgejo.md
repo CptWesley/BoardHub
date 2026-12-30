@@ -1,6 +1,6 @@
 # Gitea and Forgejo
 
-`BoardHub.Gitea` and `BoardHub.Forgejo` were added. They started as one package, but each vendor should have its own, with its own options and authentication, and without a dependency on another vendor. The source files in `BoardHub.Gitea/Internal` are therefore compiled into both. Their Swagger documents (`/swagger.v1.json` of an instance) say little about behavior, so everything below comes from trying it on `gitea/gitea:29.0.0` and `codeberg.org/forgejo/forgejo:17.0.5`. The integration tests were also run once with older images: the library works from Gitea 1.22.6 and Forgejo 9.
+Gitea and Forgejo were added. Each vendor should have its own public types, with its own options and authentication, so only the code in `Gitea/Internal` is shared. (They were separate packages at first; see [2026-12-30-single-package.md](2026-12-30-single-package.md).) Their Swagger documents (`/swagger.v1.json` of an instance) say little about behavior, so everything below comes from trying it on `gitea/gitea:29.0.0` and `codeberg.org/forgejo/forgejo:17.0.5`. The integration tests were also run once with older images: the library works from Gitea 1.22.6 and Forgejo 9.
 
 - **An empty list can be `null`.** The timeline of an issue does this. `WebApiClient` now reads it as an empty list.
 - **Not every list has a `Link` header.** Timelines and reviews never do, and dependencies only on Gitea. Pages can also be shorter than requested, as unreadable items are left out after paging. `GiteaPaging` therefore continues until a page is empty.

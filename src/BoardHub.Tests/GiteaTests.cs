@@ -1,9 +1,7 @@
-extern alias Forgejo;
-
 using BoardHub.Core;
+using BoardHub.Forgejo;
 using BoardHub.Gitea;
 using BoardHub.Gitea.Internal;
-using Forgejo::BoardHub.Forgejo;
 using System.Net;
 
 namespace BoardHub.Tests;

@@ -8,9 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../BoardHub.Forgejo/BoardHub.Forgejo.csproj" />
-    <ProjectReference Include="../BoardHub.Gitea/BoardHub.Gitea.csproj" />
-    <ProjectReference Include="../BoardHub.GitLab/BoardHub.GitLab.csproj" />
+    <ProjectReference Include="../BoardHub/BoardHub.csproj" />
   </ItemGroup>
 
   <ItemGroup>

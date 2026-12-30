@@ -5,7 +5,7 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     <CentralPackageVersionOverrideEnabled>true</CentralPackageVersionOverrideEnabled>
   </PropertyGroup>
-  <ItemGroup Label="Dependencies of the packages">
+  <ItemGroup Label="Dependencies of the package">
     <!-- Consumers can't use anything older, so these are the lowest versions that work, not the latest. -->
     <!-- Lowest version that System.Text.Json accepts. -->
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="8.0.0" />
