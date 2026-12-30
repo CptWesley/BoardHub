@@ -56,7 +56,7 @@ dotnet pack src/BoardHub.slnx -c Release -o <directory>
 
 - Before adding a note, check whether the `<Version>` in `package.props` is already published: `curl -s https://api.nuget.org/v3-flatcontainer/boardhub.core/index.json` lists nuget.org's versions (a 404 means none are), and `git tag -l v<version>` shows whether it was tagged. A tag counts as released even when nuget.org lacks the version.
 - If it is unpublished, add the note to its entry, marked `(unreleased)`, and leave the version as it is.
-- If it is published, bump it yourself: the patch for fixes only, the minor for new features or changed behavior (before 1.0, also for breaking changes). Start a new `(unreleased)` entry at the top of `CHANGELOG.md`, and replace `PackageReleaseNotes` with it, so `package.props` only carries the new version's notes.
+- If it is published, bump it yourself: the patch for fixes only, the minor for new features or changed behavior, the major for breaking changes. Start a new `(unreleased)` entry at the top of `CHANGELOG.md`, and replace `PackageReleaseNotes` with it, so `package.props` only carries the new version's notes.
 - On release, replace `(unreleased)` with the date of the tag.
 
 ## Architecture
