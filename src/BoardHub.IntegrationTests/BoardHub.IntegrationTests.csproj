@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../props/xunit.props" />
+
+  <PropertyGroup>
+    <!-- BoardHub.Tests covers the differences between frameworks; starting a server for each of them takes too long. -->
+    <TargetFrameworks>net11.0</TargetFrameworks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BoardHub.GitLab/BoardHub.GitLab.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Testcontainers" />
+  </ItemGroup>
+
+</Project>

@@ -40,7 +40,9 @@ Requires the .NET 11 SDK. Run from the repository root:
 
 ```sh
 dotnet build src/BoardHub.slnx
-dotnet test src/BoardHub.slnx                      # every target framework, including net48
+dotnet test src/BoardHub.slnx                      # every target framework, including net48, and the integration tests
+dotnet test src/BoardHub.slnx --filter "FullyQualifiedName!~IntegrationTests"      # without Docker
+dotnet test src/BoardHub.slnx -p:CollectCoverage=false --filter "FullyQualifiedName~IntegrationTests"
 dotnet test src/BoardHub.slnx -f net11.0 -p:CollectCoverage=false --filter "FullyQualifiedName~GitLabTests.Workspace_CanBeInSubgroups"
 dotnet pack src/BoardHub.slnx -c Release -o <directory>
 ```
@@ -93,6 +95,15 @@ The README documents the vendor-specific behavior users see, including a table t
 
 ## Tests
 
-Tests run a real platform against `StubServer`, which has a queue of responses per `"METHOD /path?query"`, records what was sent, and fails the test on any request that was not queued. There are no tests against the real vendors.
+Tests run a real platform against `StubServer`, which has a queue of responses per `"METHOD /path?query"`, records what was sent, and fails the test on any request that was not queued.
 
 .NET 5 to 7 use xunit v2 and the other frameworks xunit v3, so tests must compile with both. `TestContext.cs` stands in for the v3 class on the older frameworks.
+
+### Integration tests
+
+`BoardHub.IntegrationTests` runs the platforms against real servers in containers, through Testcontainers, so it needs Docker with Linux containers. It only uses the public API, and only runs on the latest framework.
+
+- `SelfHostedServer` is the fixture that starts a container and has the helpers to fill it. `Scenario` describes what every server is filled with, and `SelfHostedTests` has the tests that every vendor must pass on it.
+- To add a vendor, derive a server that gives the image, its settings and `SeedAsync`, and a test class with only what is specific to the vendor. Vendors with the same API, such as Gitea and Forgejo, can share a server class and differ in the image. Set the address of the server (`BaseAddress`) in its settings, as it ends up in links and the platforms refuse to follow those to another origin.
+- Images are pinned to an exact version, so Docker downloads them once and keeps them. Update the tag in the server class.
+- Set `BOARDHUB_REUSE_CONTAINERS=true` to keep the container running between runs, which skips starting GitLab. Each run creates its own workspace in it. Remove it with `docker rm -f -v boardhub-gitlab` when done, and after changing its image or settings, as the old one still occupies the name and port.
