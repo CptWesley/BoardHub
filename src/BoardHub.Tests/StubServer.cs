@@ -6,6 +6,7 @@ namespace BoardHub.Tests;
 /// <summary>Answers requests from a fixed set of responses and records what was sent.</summary>
 internal sealed class StubServer : HttpMessageHandler
 {
+    private readonly Lock _gate = new();
     private readonly Dictionary<string, Queue<HttpResponseMessage>> _responses = [];
 
     public List<(string Request, string? Authorization, string? Body)> Requests { get; } = [];
@@ -44,7 +45,7 @@ internal sealed class StubServer : HttpMessageHandler
 
         // Before anything asynchronous, so that parallel requests get their responses in the order they were sent. Reading the
         // body continues on another thread on .NET Framework.
-        lock (_responses)
+        lock (_gate)
         {
             index = Requests.Count;
             Requests.Add((key, request.Headers.Authorization?.ToString(), null));
@@ -56,7 +57,7 @@ internal sealed class StubServer : HttpMessageHandler
         if (request.Content is not null)
         {
             var body = await request.Content.ReadAsStringAsync(cancellationToken);
-            lock (_responses)
+            lock (_gate)
                 Requests[index] = Requests[index] with { Body = body };
         }
 

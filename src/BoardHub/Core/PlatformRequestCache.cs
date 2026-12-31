@@ -7,9 +7,7 @@ namespace BoardHub.Core;
 /// <remarks><inheritdoc cref="IPlatformRequestCache" path="/remarks/node()"/></remarks>
 public sealed class PlatformRequestCache : IPlatformRequestCache
 {
-#pragma warning disable IDE0330, S9422 // .NET Standard has no System.Threading.Lock.
-    private readonly object _gate = new();
-#pragma warning restore IDE0330, S9422
+    private readonly Lock _gate = new();
     private readonly Dictionary<string, LinkedListNode<Entry>> _entries = [];
     private readonly LinkedList<Entry> _oldestFirst = [];
     private readonly int? _maxRequests;
