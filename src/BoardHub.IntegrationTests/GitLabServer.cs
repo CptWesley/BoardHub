@@ -133,16 +133,6 @@ public sealed class GitLabServer : SelfHostedServer
             data => data.GetProperty("namespace").GetProperty("workItem").GetProperty("features").GetProperty("development")
                 .GetProperty("closingMergeRequests").GetProperty("nodes").GetArrayLength() > 0,
             cancellationToken);
-        // TEMPORARY-DUPLICATE
-        var temp = await Container.ExecAsync(
-            [
-                "gitlab-psql", "-c",
-                "INSERT INTO merge_requests_closing_issues (merge_request_id, issue_id, created_at, updated_at, from_mr_description, project_id, link_type) "
-                + "SELECT merge_request_id, issue_id, created_at, updated_at, from_mr_description, project_id, link_type "
-                + "FROM merge_requests_closing_issues WHERE link_type = 0 RETURNING id, merge_request_id, issue_id",
-            ],
-            cancellationToken);
-        await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "boardhub-dup.txt"),$"{temp.ExitCode} {temp.Stdout} {temp.Stderr}", cancellationToken);
         await WaitForAsync(
             () => GetAsync($"{api}/issues/{openItemId}/notes?per_page=100", cancellationToken),
             notes => notes.EnumerateArray().Any(note => note.GetProperty("body").GetString() == $"mentioned in issue #{relatedItemId}"),
