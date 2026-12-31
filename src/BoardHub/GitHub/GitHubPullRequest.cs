@@ -42,13 +42,33 @@ internal sealed class GitHubPullRequest(WebApiClient api, RepositoryDto reposito
 
     public string? MergeCommitHash => State == PullRequestState.Merged ? pull.MergeCommitSha : null;
 
-    public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<PullRequestWorkItem> GetWorkItemsAsync(
+        PullRequestRelationships filter = PullRequestRelationships.All,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var links = await GitHubLinks.GetClosingIssuesAsync(api, WorkspacePath, pull.Number, cancellationToken).ConfigureAwait(false);
-        var issues = await Task.WhenAll(links.Select(link => api.FindAsync<IssueDto>(
-            $"repos/{link.Repository.NameWithOwner}/issues/{link.Number}", cancellationToken))).ConfigureAwait(false);
-        foreach (var issue in issues.OfType<IssueDto>())
-            yield return new GitHubWorkItem(api, issue);
+        var links = new LinkCollector<IWorkItem, PullRequestRelationships>(filter);
+
+        // This needs GraphQL, which refuses anonymous requests.
+        if (!api.IsAnonymous && links.Wants(PullRequestRelationships.Closes))
+        {
+            var closed = await GitHubLinks.GetClosingIssuesAsync(api, WorkspacePath, pull.Number, cancellationToken).ConfigureAwait(false);
+            foreach (var link in closed)
+                links.Add(PullRequestRelationships.Closes, link.Repository.NameWithOwner, link.Number.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (links.Wants(PullRequestRelationships.Mentions | PullRequestRelationships.MentionedBy))
+        {
+            var (sources, comments) = await GitHubLinks.GetTimelineAsync(api, WorkspacePath, Id, cancellationToken).ConfigureAwait(false);
+            foreach (var (path, id) in comments.Prepend(pull.Body).SelectMany(text => GitHubLinks.FindReferences(text, WorkspacePath, Url)))
+                links.Add(PullRequestRelationships.Mentions, path, id);
+            foreach (var source in sources.Where(source => source.PullRequest is null))
+                links.Add(PullRequestRelationships.MentionedBy, new GitHubWorkItem(api, source));
+        }
+
+        var linked = await links.ResolveAsync(
+            (path, id) => GitHubLinks.FindWorkItemAsync(api, path, id, cancellationToken)).ConfigureAwait(false);
+        foreach (var (item, relationships) in linked)
+            yield return new PullRequestWorkItem(item, relationships);
     }
 
     /// <summary>GitHub spreads the conversation over three resources: plain comments, review summaries and review threads.</summary>

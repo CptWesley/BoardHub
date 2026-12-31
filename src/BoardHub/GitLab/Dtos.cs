@@ -21,8 +21,8 @@ internal sealed class CommitDto
     public string Message { get; set; } = string.Empty;
 }
 
-/// <summary>An issue that merging a merge request closes.</summary>
-internal sealed class ClosingIssueDto
+/// <summary>An issue that a merge request closes or mentions.</summary>
+internal sealed class LinkedIssueDto
 {
     /// <summary>Null for issues in an external tracker, such as Jira.</summary>
     public int? Iid { get; set; }
@@ -185,12 +185,15 @@ internal sealed class LinkedItemsFeatureDto
 
 internal sealed class LinkedItemDto
 {
+    /// <summary>What this item is to the linked one: "blocks", "is_blocked_by" or "relates_to".</summary>
+    public string? LinkType { get; set; }
     public WorkItemDto? WorkItem { get; set; }
 }
 
 internal sealed class DevelopmentFeatureDto
 {
     public ConnectionDto<ClosingMergeRequestDto>? ClosingMergeRequests { get; set; }
+    public ConnectionDto<MergeRequestReferenceDto>? RelatedMergeRequests { get; set; }
 }
 
 internal sealed class ClosingMergeRequestDto

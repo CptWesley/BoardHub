@@ -18,7 +18,7 @@ internal static class GiteaApi
         Func<HttpClient> createClient)
     {
         var clock = timeProvider ?? TimeProvider.System;
-        return new WebApiClient(new Uri(baseAddress, "api/v1/"), JsonOptions, PrepareRequestAsync, createClient, clock, cache);
+        return new WebApiClient(new Uri(baseAddress, "api/v1/"), JsonOptions, PrepareRequestAsync, createClient, clock, authenticateAsync is null, cache);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

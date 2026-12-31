@@ -10,6 +10,7 @@ public class AzureDevOpsTests
     private const string Batch = "POST /org/_apis/wit/workitemsbatch?api-version=7.1";
     private const string Query = "POST /org/My%20Project/_apis/wit/wiql?$top=200&api-version=7.1";
     private const string Item1 = "GET /org/My%20Project/_apis/wit/workitems/1?$expand=relations&api-version=7.1";
+    private const string Comments = "GET /org/My%20Project/_apis/wit/workItems/1/comments?$top=200&order=asc&api-version=7.1-preview.4";
     private const string Types = """
         {"value":[
           {"name":"Epic","states":[{"name":"New","category":"Proposed"},{"name":"Done","category":"Completed"}]},
@@ -192,7 +193,8 @@ public class AzureDevOpsTests
             .On("GET /org/My%20Project/_apis/wit/workitemtypes?api-version=7.1", Types)
             .On(Batch, List([Item(2), Item(3)]));
 
-        var workspace = (await new AzureDevOpsPlatform(null, _server.CreateClient).GetWorkspaceAsync("org/P", Token))!;
+        var workspace = (await new AzureDevOpsPlatform(
+            new() { Authentication = new AzureDevOpsPatAuthentication("secret") }, _server.CreateClient).GetWorkspaceAsync("org/P", Token))!;
         var items = await workspace.GetWorkItemsByCommitAsync(hash.ToUpperInvariant(), Token).ToListAsync(Token);
 
         Assert.Equal(["3", "2"], items.Select(item => item.Id));
@@ -239,22 +241,20 @@ public class AzureDevOpsTests
         string[] relations = [Relation("Forward", 9), Relation("Forward", 8), Relation("Forward", 7), Relation("Reverse", 4)];
         _server
             .On(Item1, Item(1, relations: string.Join(",", relations)))
-            .On(Batch, List([Item(8, "Product Backlog Item"), "null", Item(9)]))
-            .On(Batch, List([Item(4)]));
+            .On(Batch, List([Item(8, "Product Backlog Item"), "null", Item(9), Item(4)]));
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var children = await item.GetChildrenAsync(Token).ToListAsync(Token);
+        var links = await item.GetLinkedWorkItemsAsync(~WorkItemRelationships.Mentioned, Token).ToListAsync(Token);
 
-        Assert.Equal(["9", "8"], children.Select(child => child.Id));
-        Assert.Equal(WorkItemKind.Story, children[1].Kind);
-        Assert.Equal("4", (await item.GetParentAsync(Token))!.Id);
+        Assert.Equal(["9: Child", "8: Child", "4: Parent"], links.Select(link => $"{link.WorkItem.Id}: {link.Relationships}"));
+        Assert.Equal(WorkItemKind.Story, links[1].WorkItem.Kind);
         Assert.Equal(["x", "y"], item.Labels);
         Assert.Equal("Ann", item.Author);
         Assert.Equal("https://dev.azure.com/org/My%20Project/_workitems/edit/1", item.Url.AbsoluteUri);
     }
 
     [Fact]
-    public async Task RelatedWorkItems_AreAllOtherLinksWithinTheOrganization()
+    public async Task LinkedWorkItems_AreAllLinksWithinTheOrganization()
     {
         var workspace = await GetWorkspaceAsync();
         string[] relations =
@@ -265,6 +265,9 @@ public class AzureDevOpsTests
             Link("System.LinkTypes.Dependency-Forward", 3),
             Link("System.LinkTypes.Duplicate-Reverse", 8),
             Link("Contoso.LinkTypes.Custom", 6),
+            Link("Microsoft.VSTS.Common.TestedBy-Forward", 10),
+            Link("Microsoft.VSTS.Common.Affects-Forward", 11),
+            Link("Microsoft.VSTS.TestCase.SharedStepReferencedBy-Reverse", 12),
             Link("System.LinkTypes.Remote.Related", "https://dev.azure.com/other/_apis/wit/workItems/5"),
             Link("ArtifactLink", "vstfs:///Git/PullRequestId/p%2fr%2f7"),
             Link("AttachedFile", "https://dev.azure.com/org/_apis/wit/attachments/098a279a"),
@@ -272,13 +275,44 @@ public class AzureDevOpsTests
         ];
         _server
             .On(Item1, Item(1, relations: string.Join(",", relations)))
-            .On(Batch, List([Item(3), Item(6), Item(8)]));
+            .On(Comments, """{"comments":[{"text":"<div>like <a href=\"https://dev.azure.com/org/My%20Project/_workitems/edit/8\">#8</a>, #1 and !7</div>"}]}""")
+            .On(Batch, List([.. new[] { 3, 4, 6, 8, 9, 10, 11, 12 }.Select(id => Item(id))]));
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var related = await item.GetRelatedWorkItemsAsync(Token).ToListAsync(Token);
 
-        Assert.Equal(["8", "3", "6"], related.Select(other => other.Id));
-        Assert.Contains("\"ids\":[8,3,6]", _server.Requests.Last().Body);
+        Assert.Equal(
+            ["9: Child", "4: Parent", "8: Original, Mentioned, Related", "3: Blocked", "6: Related", "10: Test", "11: Affected", "12: Used"],
+            (await item.GetLinkedWorkItemsAsync(cancellationToken: Token).ToListAsync(Token)).Select(link => $"{link.WorkItem.Id}: {link.Relationships}"));
+        Assert.Contains("\"ids\":[9,4,8,3,6,10,11,12]", _server.Requests.Last().Body);
+    }
+
+    [Theory]
+    [InlineData("#1, (#2) !3 see #4.", "1|2|3!|4")]
+    [InlineData("<p style=\"color:#123456\">it&#39;s <a href=\"https://dev.azure.com/org/p/_workitems/edit/5\">#5</a></p>", "5|5")]
+    [InlineData("https://dev.azure.com/org/p/_git/r/pullrequest/6?_a=files https://dev.azure.com/other/p/_workitems/edit/7", "6!")]
+    [InlineData("AB#1 `#2` [text](#3) #4a", "")]
+    public void References_CanBeHtmlOrMarkdown(string text, string expected)
+    {
+        var references = AzureDevOpsLinks.FindReferences(text, new Uri("https://dev.azure.com/org"));
+
+        Assert.Equal(expected, string.Join("|", references.Select(reference => $"{reference.Id}{(reference.IsPullRequest ? "!" : string.Empty)}")));
+    }
+
+    [Fact]
+    public async Task WithoutAuthentication_LinksAreReadFromTheProject()
+    {
+        string[] relations = [Relation("Reverse", 4), Link("ArtifactLink", "vstfs:///Git/PullRequestId/p%2fr%2f7")];
+        _server
+            .On("GET /org/_apis/projects/My%20Project?api-version=7.1", """{"name":"My Project"}""")
+            .On("GET /org/My%20Project/_apis/wit/workitemtypes?api-version=7.1", Types)
+            .On(Item1, Item(1, relations: string.Join(",", relations)))
+            .On("POST /org/My%20Project/_apis/wit/workitemsbatch?api-version=7.1", List([Item(4)]))
+            .On("GET /org/My%20Project/_apis/git/pullrequests/7?api-version=7.1", """{"message":"TF401180"}""", HttpStatusCode.NotFound);
+        var workspace = (await new AzureDevOpsPlatform(null, _server.CreateClient).GetWorkspaceAsync("org/My Project", Token))!;
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+
+        Assert.Equal(["org/My Project 4: Parent"], await item.GetLinkedWorkItemsAsync(WorkItemRelationships.Parent, Token).DescribeAsync());
+        Assert.Empty(await item.GetPullRequestsAsync(PullRequestRelationships.Linked, Token).DescribeAsync());
     }
 
     [Fact]
@@ -303,17 +337,27 @@ public class AzureDevOpsTests
         ];
         _server
             .On(Item1, Item(1, relations: string.Join(",", relations)))
+            .On(Comments, """{"comments":[{"text":"broken by !8"}]}""")
             .On($"{pulls}/6?api-version=7.1", Pull(6, "My Project"))
             .On($"{pulls}/7?api-version=7.1", """{"message":"TF401180"}""", HttpStatusCode.NotFound)
             .On($"{pulls}/8?api-version=7.1", Pull(8, "Other"))
-            .On("GET /org/Other/_apis/git/repositories/guid/pullRequests/8/workitems?api-version=7.1", """{"value":[]}""");
+            .On("GET /org/Other/_apis/git/repositories/guid/pullRequests/8/workitems?api-version=7.1", """{"value":[{"id":"3"}]}""")
+            .On("GET /org/Other/_apis/git/repositories/guid/pullRequests/8/threads?api-version=7.1", """
+                {"value":[{"comments":[{"content":"for #3 and #5","commentType":"text"},{"content":"#91","commentType":"system"}]},
+                          {"isDeleted":true,"comments":[{"content":"#92"}]}]}
+                """)
+            .On(Batch, List([Item(3), Item(5)]));
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var linked = await item.GetPullRequestsAsync(Token).ToListAsync(Token);
+        var linked = await item.GetPullRequestsAsync(cancellationToken: Token).ToListAsync(Token);
 
-        Assert.Equal(["org/Other 8", "org/My Project 6"], linked.Select(pull => $"{pull.WorkspacePath} {pull.Id}"));
-        Assert.Equal("https://dev.azure.com/org/Other/_git/repo/pullrequest/8", linked[0].Url.AbsoluteUri);
-        Assert.Empty(await linked[0].GetWorkItemsAsync(Token).ToListAsync(Token));
+        Assert.Equal(
+            ["org/Other 8: MentionedBy, Linked", "org/My Project 6: Linked"],
+            linked.Select(link => $"{link.PullRequest.WorkspacePath} {link.PullRequest.Id}: {link.Relationships}"));
+        Assert.Equal("https://dev.azure.com/org/Other/_git/repo/pullrequest/8", linked[0].PullRequest.Url.AbsoluteUri);
+        Assert.Equal(
+            ["org/My Project 3: Mentions, Linked", "org/My Project 5: Mentions"],
+            await linked[0].PullRequest.GetWorkItemsAsync(cancellationToken: Token).DescribeAsync());
     }
 
     [Fact]
@@ -324,8 +368,8 @@ public class AzureDevOpsTests
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
 
-        Assert.Empty(await item.GetRelatedWorkItemsAsync(Token).ToListAsync(Token));
-        Assert.Empty(await item.GetPullRequestsAsync(Token).ToListAsync(Token));
+        Assert.Empty(await item.GetLinkedWorkItemsAsync(~WorkItemRelationships.Mentioned, Token).ToListAsync(Token));
+        Assert.Empty(await item.GetPullRequestsAsync(PullRequestRelationships.Linked, Token).ToListAsync(Token));
     }
 
     [Fact]
@@ -401,8 +445,8 @@ public class AzureDevOpsTests
         var pulls = await workspace.GetPullRequestsByCommitAsync(hash, Token).ToListAsync(Token);
 
         Assert.Equal(["8", "6"], pulls.Select(pull => pull.Id));
-        Assert.Equal(["3", "2"], (await pulls[0].GetWorkItemsAsync(Token).ToListAsync(Token)).Select(item => item.Id));
-        Assert.Empty(await pulls[1].GetWorkItemsAsync(Token).ToListAsync(Token));
+        Assert.Equal(["3", "2"], (await pulls[0].GetWorkItemsAsync(PullRequestRelationships.Linked, Token).ToListAsync(Token)).Select(link => link.WorkItem.Id));
+        Assert.Empty(await pulls[1].GetWorkItemsAsync(PullRequestRelationships.Linked, Token).ToListAsync(Token));
         Assert.Equal(
             $$"""{"queries":[{"type":"commit","items":["{{hash}}"]},{"type":"lastMergeCommit","items":["{{hash}}"]}]}""",
             _server.Requests.First(request => request.Request.Contains("pullrequestquery")).Body);
@@ -495,7 +539,8 @@ public class AzureDevOpsTests
             .On($"GET {collection}/My%20Project/_apis/wit/workitems/1?$expand=relations&api-version=7.1", Item(1, relations: parent))
             .On($"GET {collection}/My%20Project/_apis/wit/workitemtypes?api-version=7.1", Types)
             .On($"POST {collection}/_apis/wit/workitemsbatch?api-version=7.1", List([Item(4)]));
-        var platform = new AzureDevOpsPlatform(new() { BaseAddress = new Uri(address) }, _server.CreateClient);
+        var platform = new AzureDevOpsPlatform(
+            new() { BaseAddress = new Uri(address), Authentication = new AzureDevOpsPatAuthentication("secret") }, _server.CreateClient);
 
         var workspace = (await platform.GetWorkspaceAsync("DefaultCollection/My Project", Token))!;
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
@@ -503,7 +548,7 @@ public class AzureDevOpsTests
         Assert.Equal("DefaultCollection/My Project", workspace.Path);
         Assert.Equal("https://devops.example/tfs/DefaultCollection/My%20Project", workspace.Url.AbsoluteUri);
         Assert.Equal("https://devops.example/tfs/DefaultCollection/My%20Project/_workitems/edit/1", item.Url.AbsoluteUri);
-        Assert.Equal("4", (await item.GetParentAsync(Token))!.Id);
+        Assert.Equal("4", Assert.Single(await item.GetLinkedWorkItemsAsync(WorkItemRelationships.Parent, Token).ToListAsync(Token)).WorkItem.Id);
     }
 
     [Fact]

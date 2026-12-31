@@ -10,6 +10,8 @@ public class GitHubTests
 
     private const string Hash = "0123456789abcdef0123456789abcdef01234567";
 
+    private const WorkItemRelationships Hierarchy = WorkItemRelationships.Parent | WorkItemRelationships.Child;
+
     private readonly StubServer _server = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -24,6 +26,9 @@ public class GitHubTests
         {"number":{{number}},"html_url":"https://github.com/o/r/pull/{{number}}","title":"p","state":"closed","draft":false,
          "head":{"ref":"topic"},"base":{"ref":"main"},"created_at":"2026-01-02T03:04:05Z"{{extra}}}
         """;
+
+    private static string Mention(string issue) =>
+        "{\"event\":\"cross-referenced\",\"source\":{\"type\":\"issue\",\"issue\":" + issue + "}}";
 
     private GitHubPlatform CreatePlatform() =>
         new(new() { Authentication = new GitHubPatAuthentication("secret") }, _server.CreateClient);
@@ -172,68 +177,143 @@ public class GitHubTests
             .On("GET /repos/o/other/issues/7/parent", Issue(1));
 
         var root = (await workspace.GetWorkItemAsync("1", Token))!;
-        var child = Assert.Single(await root.GetChildrenAsync(Token).ToListAsync(Token));
+        var hierarchy = await root.GetLinkedWorkItemsAsync(Hierarchy, Token).ToListAsync(Token);
 
-        Assert.Null(await root.GetParentAsync(Token));
-        Assert.Equal("o/other", child.WorkspacePath);
-        Assert.Equal("1", (await child.GetParentAsync(Token))!.Id);
+        var child = Assert.Single(hierarchy);
+        Assert.Equal(WorkItemRelationships.Child, child.Relationships);
+        Assert.Equal("o/other", child.WorkItem.WorkspacePath);
+        Assert.Equal(["o/r 1: Parent"], await child.WorkItem.GetLinkedWorkItemsAsync(WorkItemRelationships.Parent, Token).DescribeAsync());
     }
 
     [Fact]
-    public async Task Children_AreRequestedWhileEnumerating()
+    public async Task LinkedWorkItems_AreRequestedWhileEnumerating()
     {
+        const string children = "GET /repos/o/r/issues/1/sub_issues?";
         var workspace = await GetWorkspaceAsync();
         _server
             .On("GET /repos/o/r/issues/1", Issue(1))
-            .On(
-                "GET /repos/o/r/issues/1/sub_issues?per_page=100",
-                $"[{Issue(2)}]",
-                link: "<https://api.github.com/repositories/1/issues/1/sub_issues?page=2>; rel=\"next\"");
+            .On($"{children}per_page=100", $"[{Issue(2)}]", link: "<https://api.github.com/repos/o/r/issues/1/sub_issues?page=2>; rel=\"next\"")
+            .On($"{children}page=2", $"[{Issue(3)}]");
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var children = item.GetChildrenAsync(Token);
+        var links = item.GetLinkedWorkItemsAsync(WorkItemRelationships.Child, Token);
         Assert.Equal(2, _server.Requests.Count);
 
-        Assert.Equal("2", (await children.FirstAsync(Token)).Id);
-        Assert.Equal(3, _server.Requests.Count);
+        Assert.Equal(["o/r 2: Child", "o/r 3: Child"], await links.DescribeAsync());
+        Assert.Empty(await item.GetLinkedWorkItemsAsync(WorkItemRelationships.None, Token).DescribeAsync());
+        Assert.Empty(await item.GetPullRequestsAsync(PullRequestRelationships.None, Token).DescribeAsync());
+        Assert.Equal(4, _server.Requests.Count);
     }
 
     [Fact]
-    public async Task RelatedWorkItems_AreTheDependencies()
+    public async Task LinkedWorkItems_CombineEverySource()
     {
+        const string path = "/repos/o/r/issues/1";
         var workspace = await GetWorkspaceAsync();
         _server
-            .On("GET /repos/o/r/issues/1", Issue(1))
-            .On("GET /repos/o/r/issues/1/dependencies/blocked_by?per_page=100", $"[{Issue(3)}]")
-            .On("GET /repos/o/r/issues/1/dependencies/blocking?per_page=100", $"[{Issue(7, repository: "o/other")}]");
+            .On($"GET {path}", Issue(1, ",\"body\":\"see #1, #3, O/R#3, `#90` and https://github.com/o/other/issues/7#issuecomment-1\""))
+            .On($"GET {path}/parent", Issue(2))
+            .On($"GET {path}/sub_issues?per_page=100", $"[{Issue(3)}]")
+            .On($"GET {path}/dependencies/blocked_by?per_page=100", $"[{Issue(3)}]")
+            .On($"GET {path}/dependencies/blocking?per_page=100", $"[{Issue(7, repository: "o/other")}]")
+            .On($"GET {path}/timeline?per_page=100", $$"""
+                [{"event":"labeled"},{"event":"commented","body":"like #4 and #5, not #6"},{"event":"reviewed","body":null},
+                 {{Mention(Issue(2))}},{{Mention(Issue(8, ",\"pull_request\":{}"))}}]
+                """)
+            .On("POST /graphql", """
+                {"data":{"repository":{"issue":{
+                  "trackedInIssues":{"nodes":[{"number":2,"repository":{"nameWithOwner":"o/r"}}]},"trackedIssues":{"nodes":[null]},
+                  "duplicateOf":{"number":9,"repository":{"nameWithOwner":"o/r"}},
+                  "timelineItems":{"nodes":[
+                    {"duplicate":{"number":4,"repository":{"nameWithOwner":"o/r"},"duplicateOf":{"number":1,"repository":{"nameWithOwner":"o/r"}}}},
+                    {"duplicate":{"number":10,"repository":{"nameWithOwner":"o/r"},"duplicateOf":null}},
+                    {"duplicate":{}},{"duplicate":null},{}]}}}}}
+                """)
+            .On("GET /repos/o/r/issues/9", Issue(9))
+            .On("GET /repos/o/r/issues/4", Issue(4))
+            .On("GET /repos/o/r/issues/5", """{"message":"Not Found"}""", HttpStatusCode.NotFound)
+            .On("GET /repos/o/r/issues/6", Issue(6, ",\"pull_request\":{}"));
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var related = await item.GetRelatedWorkItemsAsync(Token).ToListAsync(Token);
 
-        Assert.Equal(["o/r 3", "o/other 7"], related.Select(other => $"{other.WorkspacePath} {other.Id}"));
+        Assert.Equal(
+            [
+                "o/r 2: Parent, Mentioning, Tracking",
+                "o/r 3: Child, Blocker, Mentioned",
+                "o/r 9: Original",
+                "o/r 4: Duplicate, Mentioned",
+                "o/other 7: Blocked, Mentioned",
+            ],
+            await item.GetLinkedWorkItemsAsync(cancellationToken: Token).DescribeAsync());
+        var query = _server.Requests.Single(request => request.Request == "POST /graphql").Body!;
+        Assert.DoesNotContain("subIssues", query);
+        Assert.Contains("itemTypes: [MARKED_AS_DUPLICATE_EVENT]", query);
     }
 
     [Fact]
-    public async Task WorkItemPullRequests_AreTheReadableOnesThatCloseTheIssue()
+    public async Task WithoutAuthentication_LinksThatNeedItAreSkipped()
+    {
+        const string timeline = "?per_page=100";
+        const string path = "/repos/o/r/issues";
+        _server
+            .On("GET /repos/o/r", Repository)
+            .On($"GET {path}/1", Issue(1))
+            .On($"GET {path}/1/parent", Issue(2))
+            .On($"GET {path}/1/sub_issues?per_page=100", "[]")
+            .On($"GET {path}/1/dependencies/blocked_by?per_page=100", "[]")
+            .On($"GET {path}/1/dependencies/blocking?per_page=100", "[]")
+            .On($"GET {path}/1/timeline{timeline}", "[]")
+            .On($"GET {path}/1/timeline{timeline}", "[]")
+            .On("GET /repos/o/r/pulls/3", Pull(3, ",\"body\":\"Fixes #1\""))
+            .On($"GET {path}/3/timeline{timeline}", "[]")
+            .On($"GET {path}/1", Issue(1));
+        var workspace = (await new GitHubPlatform(null, _server.CreateClient).GetWorkspaceAsync("o/r", Token))!;
+        var item = (await workspace.GetWorkItemAsync("1", Token))!;
+        var pull = (await workspace.GetPullRequestAsync("3", Token))!;
+
+        Assert.Equal(["o/r 2: Parent"], await item.GetLinkedWorkItemsAsync(cancellationToken: Token).DescribeAsync());
+        Assert.Empty(await item.GetPullRequestsAsync(cancellationToken: Token).DescribeAsync());
+        Assert.Equal(["o/r 1: Mentions"], await pull.GetWorkItemsAsync(cancellationToken: Token).DescribeAsync());
+        Assert.Empty(await pull.GetWorkItemsAsync(PullRequestRelationships.Closes, Token).DescribeAsync());
+    }
+
+    [Theory]
+    [InlineData("#1, GH-2 (#3) o/x.y#4: fixes #5.", "o/r 1|o/r 2|o/r 3|o/x.y 4|o/r 5")]
+    [InlineData("https://github.com/o/x/pull/1#discussion_r1 [text](https://github.com/o/x/issues/2)", "o/x 1|o/x 2")]
+    [InlineData("https://gitlab.com/o/x/issues/1 [text](#2) &#39; a#3 x/o/r#4 #5a ##6 ``#7``", "")]
+    public void References_FollowTheSyntaxOfGitHub(string text, string expected)
+    {
+        var references = GitHubLinks.FindReferences(text, "o/r", new Uri("https://github.com/o/r/issues/9"));
+
+        Assert.Equal(expected, string.Join("|", references.Select(reference => $"{reference.WorkspacePath} {reference.Id}")));
+    }
+
+    [Fact]
+    public async Task WorkItemPullRequests_AreTheReadableOnes()
     {
         static string Base(string repository) => $$"""
             ,"base":{"ref":"main","repo":{"full_name":"{{repository}}","name":"r","html_url":"https://github.com/{{repository}}"} }
             """;
         var workspace = await GetWorkspaceAsync();
         _server
-            .On("GET /repos/o/r/issues/1", Issue(1))
+            .On("GET /repos/o/r/issues/1", Issue(1, ",\"body\":\"caused by #6\""))
             .On("POST /graphql", """
                 {"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[
                    {"number":5,"repository":{"nameWithOwner":"o/r"}},null,{"number":2,"repository":{"nameWithOwner":"o/other"}}]}}}},
                  "errors":[{"message":"Resource protected by organization SAML enforcement."}]}
                 """)
+            .On("GET /repos/o/r/issues/1/timeline?per_page=100", $$"""
+                [{{Mention(Issue(5, ",\"pull_request\":{}"))}},{{Mention(Issue(3))}}]
+                """)
             .On("GET /repos/o/r/pulls/5", Pull(5, Base("o/r")))
+            .On("GET /repos/o/r/pulls/6", """{"message":"Not Found"}""", HttpStatusCode.NotFound)
             .On("GET /repos/o/other/pulls/2", Pull(2, Base("o/other") + ",\"created_at\":\"2026-02-01T00:00:00Z\""));
 
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
-        var pulls = await item.GetPullRequestsAsync(Token).ToListAsync(Token);
 
-        Assert.Equal(["o/other 2", "o/r 5"], pulls.Select(pull => $"{pull.WorkspacePath} {pull.Id}"));
+        Assert.Equal(
+            ["o/other 2: Closes", "o/r 5: Closes, Mentions"],
+            await item.GetPullRequestsAsync(cancellationToken: Token).DescribeAsync());
         var body = _server.Requests.Single(request => request.Request == "POST /graphql").Body!;
         Assert.Contains("issue(number: $number) { closedByPullRequestsReferences(first: 100, includeClosedPrs: true) {", body);
     }
@@ -333,13 +413,17 @@ public class GitHubTests
                    {"number":5,"repository":{"nameWithOwner":"o/r"}},null,{"number":7,"repository":{"nameWithOwner":"o/other"}}]}}}},
                  "errors":[{"message":"Resource protected by organization SAML enforcement."}]}
                 """)
-            .On("GET /repos/o/r/issues/5", Issue(5))
+            .On("GET /repos/o/r/issues/1/timeline?per_page=100", $$"""
+                [{"event":"commented","body":"also #6"},{{Mention(Issue(5))}}]
+                """)
+            .On("GET /repos/o/r/issues/6", Issue(6))
             .On("GET /repos/o/other/issues/7", Issue(7, repository: "o/other"));
 
         var pull = (await workspace.GetPullRequestAsync("1", Token))!;
-        var items = await pull.GetWorkItemsAsync(Token).ToListAsync(Token);
 
-        Assert.Equal(["o/r 5", "o/other 7"], items.Select(item => $"{item.WorkspacePath} {item.Id}"));
+        Assert.Equal(
+            ["o/r 5: Closes, MentionedBy", "o/other 7: Closes", "o/r 6: Mentions"],
+            await pull.GetWorkItemsAsync(cancellationToken: Token).DescribeAsync());
         var body = _server.Requests.Single(request => request.Request == "POST /graphql").Body!;
         Assert.Contains(
             """
@@ -357,7 +441,7 @@ public class GitHubTests
             .On("POST /graphql", """{"data":{"repository":null},"errors":[{"message":"Could not resolve"}]}""");
 
         var pull = (await workspace.GetPullRequestAsync("1", Token))!;
-        var exception = await Assert.ThrowsAsync<PlatformException>(async () => await pull.GetWorkItemsAsync(Token).ToListAsync(Token));
+        var exception = await Assert.ThrowsAsync<PlatformException>(async () => await pull.GetWorkItemsAsync(cancellationToken: Token).ToListAsync(Token));
 
         Assert.Contains("Could not resolve", exception.Message);
     }
@@ -382,30 +466,32 @@ public class GitHubTests
         _server
             .On($"GET {api}/o/r", """{"full_name":"o/r","name":"r","html_url":"https://github.example/o/r"}""")
             .On($"GET {api}/o/r/issues/1", ServerIssue(1))
-            .On("POST /api/graphql", """{"data":{"repository":{"issue":{"parent":null}}}}""")
             .On("POST /api/graphql", """
-                {"data":{"repository":{"issue":{"subIssues":{"nodes":[{"number":7,"repository":{"nameWithOwner":"o/other"}},null]}}}}}
+                {"data":{"repository":{"issue":{"parent":null,"subIssues":{"nodes":[{"number":7,"repository":{"nameWithOwner":"o/other"}},null]}}}}}
                 """)
             .On($"GET {api}/o/other/issues/7", ServerIssue(7, "o/other"))
             .On("POST /api/graphql", """
                 {"data":{"repository":{"issue":{"parent":{"number":1,"repository":{"nameWithOwner":"o/r"}}}}}}
                 """)
             .On($"GET {api}/o/r/issues/1", ServerIssue(1));
-        var platform = new GitHubPlatform(new() { BaseAddress = new Uri(address) }, _server.CreateClient);
+        var platform = new GitHubPlatform(
+            new() { BaseAddress = new Uri(address), Authentication = new GitHubPatAuthentication("secret") }, _server.CreateClient);
 
         var workspace = (await platform.GetWorkspaceAsync("o/r", Token))!;
         var root = (await workspace.GetWorkItemAsync("1", Token))!;
-        var parent = await root.GetParentAsync(Token);
-        var child = Assert.Single(await root.GetChildrenAsync(Token).ToListAsync(Token));
+        var link = Assert.Single(await root.GetLinkedWorkItemsAsync(Hierarchy, Token).ToListAsync(Token));
+        var child = link.WorkItem;
 
-        Assert.Null(parent);
+        Assert.Equal(WorkItemRelationships.Child, link.Relationships);
         Assert.Equal("o/r", root.WorkspacePath);
         Assert.Equal("o/other", child.WorkspacePath);
-        Assert.Equal("1", (await child.GetParentAsync(Token))!.Id);
+        Assert.Equal(["o/r 1: Parent"], await child.GetLinkedWorkItemsAsync(WorkItemRelationships.Parent, Token).DescribeAsync());
         Assert.All(_server.Hosts, host => Assert.Equal("github.example", host));
         var queries = _server.Requests.Where(request => request.Request == "POST /api/graphql").Select(request => request.Body!).ToList();
-        Assert.Contains("issue(number: $number) { parent { number repository { nameWithOwner } } }", queries[0]);
-        Assert.Contains("issue(number: $number) { subIssues(first: 100) { nodes { number repository { nameWithOwner } } } }", queries[1]);
+        Assert.Contains(
+            "issue(number: $number) { parent { number repository { nameWithOwner } } subIssues(first: 100) { nodes { number repository { nameWithOwner } } } }",
+            queries[0]);
+        Assert.Contains("issue(number: $number) { parent { number repository { nameWithOwner } } } }", queries[1]);
     }
 
     [Fact]
@@ -416,12 +502,15 @@ public class GitHubTests
             .On("GET /api/v3/repos/o/r", Repository)
             .On("GET /api/v3/repos/o/r/issues/1", issue)
             .On("POST /api/graphql", """{"data":{"repository":{"issue":null}},"errors":[{"message":"Could not resolve"}]}""");
-        var platform = new GitHubPlatform(new() { BaseAddress = new Uri("https://github.example") }, _server.CreateClient);
+        var platform = new GitHubPlatform(
+            new() { BaseAddress = new Uri("https://github.example"), Authentication = new GitHubPatAuthentication("secret") },
+            _server.CreateClient);
 
         var workspace = (await platform.GetWorkspaceAsync("o/r", Token))!;
         var item = (await workspace.GetWorkItemAsync("1", Token))!;
 
-        await Assert.ThrowsAsync<PlatformException>(() => item.GetParentAsync(Token));
+        await Assert.ThrowsAsync<PlatformException>(
+            async () => await item.GetLinkedWorkItemsAsync(WorkItemRelationships.Parent, Token).ToListAsync(Token));
     }
 
     [Fact]

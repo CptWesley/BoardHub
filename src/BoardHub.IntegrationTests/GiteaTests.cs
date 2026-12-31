@@ -14,11 +14,14 @@ public abstract class GiteaTests<TServer>(TServer server) : SelfHostedTests<TSer
     {
         var item = await GetWorkItemAsync(Scenario.OpenItem);
 
-        var related = Assert.Single(await item.GetRelatedWorkItemsAsync(Token).ToListAsync(Token));
+        var link = Assert.Single(await item.GetLinkedWorkItemsAsync(WorkItemRelationships.Blocker, Token).ToListAsync(Token));
 
-        Assert.Equal(Server.RelatedItem, related.Id);
-        Assert.Equal(Scenario.WorkspacePath, related.WorkspacePath);
-        Assert.Equal([Scenario.OpenItem], await related.GetRelatedWorkItemsAsync(Token).Select(found => found.Id).ToListAsync(Token));
+        Assert.Equal(WorkItemRelationships.Blocker, link.Relationships);
+        Assert.Equal(Scenario.RelatedItem, link.WorkItem.Id);
+        Assert.Equal(Scenario.WorkspacePath, link.WorkItem.WorkspacePath);
+        Assert.Equal(
+            [$"{Scenario.OpenItem}: Blocked"],
+            await DescribeAsync(link.WorkItem.GetLinkedWorkItemsAsync(WorkItemRelationships.Blocked, Token)));
     }
 
     [Fact]

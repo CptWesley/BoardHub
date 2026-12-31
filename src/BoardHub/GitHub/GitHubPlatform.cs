@@ -27,7 +27,7 @@ public sealed class GitHubPlatform : IPlatform
         var authentication = options?.Authentication;
         var timeProvider = options?.TimeProvider ?? TimeProvider.System;
         var address = GitHubAddress.GetApi(GitHubAddress.Normalize(options?.BaseAddress, nameof(options)));
-        _api = new WebApiClient(address, JsonOptions, PrepareRequestAsync, createClient, timeProvider, options?.Cache);
+        _api = new WebApiClient(address, JsonOptions, PrepareRequestAsync, createClient, timeProvider, authentication is null, options?.Cache);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

@@ -56,6 +56,9 @@ public sealed record Scenario
 
     public required string ClosedItem { get; init; }
 
+    /// <summary>An open item that mentions the open item, and is linked to it in a way that depends on the vendor.</summary>
+    public required string RelatedItem { get; init; }
+
     public required string OpenPull { get; init; }
 
     public required string MergedPull { get; init; }

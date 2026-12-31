@@ -27,9 +27,12 @@ var workspace = await platform.GetWorkspaceAsync("owner/repository");
 
 await foreach (var item in workspace!.GetWorkItemsAsync(WorkItemState.Open))
 {
-    var parent = await item.GetParentAsync();
-    var children = await item.GetChildrenAsync().ToListAsync();
-    var related = await item.GetRelatedWorkItemsAsync().ToListAsync();
+    // Everything the item is linked to, and only its parent and children
+    var links = await item.GetLinkedWorkItemsAsync().ToListAsync();
+    var hierarchy = await item.GetLinkedWorkItemsAsync(WorkItemRelationships.Parent | WorkItemRelationships.Child).ToListAsync();
+    foreach (var link in links)
+        Console.WriteLine($"{link.Relationships}: {link.WorkItem.Title}");
+
     var pullRequests = await item.GetPullRequestsAsync().ToListAsync();
     var discussions = await item.GetDiscussionsAsync().ToListAsync();
 }
@@ -37,8 +40,8 @@ await foreach (var item in workspace!.GetWorkItemsAsync(WorkItemState.Open))
 // From a commit to its pull requests, and from those to the issues, tickets or tasks behind them
 await foreach (var pullRequest in workspace.GetPullRequestsByCommitAsync("<full commit hash>"))
 {
-    await foreach (var workItem in pullRequest.GetWorkItemsAsync())
-        Console.WriteLine($"{pullRequest.Title}: {workItem.Title}");
+    await foreach (var link in pullRequest.GetWorkItemsAsync(PullRequestRelationships.Closes | PullRequestRelationships.Linked))
+        Console.WriteLine($"{pullRequest.Title}: {link.WorkItem.Title}");
 }
 
 // The work items a commit links to itself, which also works for commits without a pull request
@@ -54,24 +57,16 @@ enumeration, so use `ToListAsync` to go over the results more than once. That me
 versions, it is in the `System.Linq.AsyncEnumerable` package.
 
 Without the `Authentication` option, as in `new GitHubPlatform()`, access is anonymous: only public repositories and
-projects can be read, and GitHub applies a much lower rate limit. GitHub also refuses to tell which issues and pull
-requests are linked to each other without authentication.
-
-On GitHub, the work items of a pull request are the issues that merging it closes: those linked manually or with a keyword
-such as `Fixes #1`. Issues that are only mentioned are not included. Likewise, the pull
-requests of an issue are those that close it, not every one that mentions it.
+projects can be read, and GitHub applies a much lower rate limit. Links that the vendor does not reveal without
+authentication are left out, see [Links](#links).
 
 On GitLab, a workspace is a project, with any number of subgroups in its path. Its work items are issues, tasks, incidents and
 every other type that belongs to the project. Epics belong to a group instead, so they are not listed, but they are returned as
-parents, children and related items; their `WorkspacePath` is that of the group, which can't be opened as a workspace. The work
-items of a merge request are the issues that merging it closes, and those of a commit are the issues its message closes
-according to the default closing pattern of GitLab, such as `Closes #1, #2 and group/project#3`. The custom statuses and
+linked items; their `WorkspacePath` is that of the group, which can't be opened as a workspace. The work items of a commit are
+the issues its message closes according to the default closing pattern of GitLab, such as `Closes #1, #2 and group/project#3`. The custom statuses and
 iterations of paid tiers are not available: `StateName` is `open` or `closed`, and `Iteration` is the milestone.
 
-On Gitea and Forgejo, the work items of a pull request are the issues that merging it closes: those that its title, description
-or comments refer to with a keyword, such as `Fixes #1`, assuming that the instance uses the default keywords. Issues have no
-types and no hierarchy, so their `Kind` is always `Issue`, and they never have a parent or children. Neither vendor can tell
-which pull requests contain a commit, so finding those takes a request for most pull requests of the repository. They are
+On Gitea and Forgejo, issues have no types, so their `Kind` is always `Issue`. Neither vendor can tell which pull requests contain a commit, so finding those takes a request for most pull requests of the repository. They are
 returned as soon as they are found, newest first, so stop enumerating when one is enough.
 
 On Azure DevOps, a workspace is a project or one of its repositories. Work items belong to the project, so the workspace of a
@@ -94,11 +89,6 @@ newest items first; whether they find parts of words depends on the version and 
 GitHub finds the pull requests of a branch only if the branch is in the repository itself or in a fork with the same owner.
 Gitea only finds those of branches in the repository itself, while Forgejo includes all forks.
 
-Related work items are those linked outside the hierarchy. On Azure DevOps, that is every other type of link between work
-items, custom ones included, but not links to other organizations. On GitHub, it is the issues that block an issue or are
-blocked by it; duplicates and mentions are not included. On Gitea and Forgejo, it is the issues that an issue depends on or
-that depend on it. On GitLab, it is the linked items, whether they are related, blocking or blocked.
-
 Platforms are thread-safe and don't need to be disposed. They share one connection pool, whose connections are replaced
 periodically so that DNS changes are picked up.
 
@@ -106,16 +96,60 @@ periodically so that DNS changes are picked up.
 |----------------|----------------------------------------------|---------------------------------------|------------------------------------------|---------------------------------|
 | `IWorkspace`   | Repository                                   | Project                               | Repository                               | Project or repository           |
 | `IWorkItem`    | Issue                                        | Work item: issue, task, epic, etc.    | Issue                                    | Work item                       |
-| Hierarchy      | Sub-issues                                   | Parent and child items                | Not available                            | Parent and child links          |
 | `Kind`         | Issue type                                   | Work item type                        | Always an issue                          | Work item type                  |
 | `StateReason`  | Why an issue was closed or reopened          | Not available                         | Not available                            | Reason                          |
 | `Iteration`    | Milestone                                    | Milestone                             | Milestone                                | Iteration path                  |
 | `Areas`        | Not available                                | Not available                         | Not available                            | Area path                       |
 | `Priority`     | Not available                                | Not available                         | Not available                            | Priority                        |
 | `IPullRequest` | Pull request                                 | Merge request                         | Pull request                             | Pull request                    |
-| Linked items   | Issues closed by the pull request            | Issues closed by the merge request    | Issues closed by the pull request        | Linked work items               |
-| Related items  | Issue dependencies                           | Linked items                          | Issue dependencies                       | All other work item links       |
 | `IDiscussion`  | Comment, review summary or review thread     | Comment or thread, not system notes   | Comment, review summary or review thread | Comment or pull request thread  |
+
+## Links
+
+`GetLinkedWorkItemsAsync` returns the work items that are linked to a work item. Every item is returned once, and its
+`Relationships` tell what it is to the item it was requested from. For example, an item with `Child | Blocker` is a child that
+blocks its parent. Pass the relationships to look for to get only those, which also skips the requests that only others need.
+The result then only has the relationships that were asked for, even if there are more.
+
+| `WorkItemRelationships`      | GitHub                 | GitLab                       | Gitea and Forgejo  | Azure DevOps                            |
+|------------------------------|------------------------|------------------------------|--------------------|-----------------------------------------|
+| `Parent`, `Child`            | Sub-issues             | Parent and child items       | Not available      | Parent, Child                           |
+| `Blocker`, `Blocked`         | Issue dependencies     | Blocking linked items        | Issue dependencies | Predecessor, Successor                  |
+| `Duplicate`, `Original`      | Yes¹                   | Yes                          | Not available      | Duplicate, Duplicate Of                 |
+| `Mentioning`                 | Yes                    | Yes                          | Yes                | Not available                           |
+| `Mentioned`                  | Searches the texts     | Searches the texts           | Searches the texts | Searches the texts                      |
+| `Tracking`, `Tracked`        | Task lists¹ ²          | Not available                | Not available      | Not available                           |
+| `Test`, `Tested`             | Not available          | Not available                | Not available      | Tested By, Tests                        |
+| `Affecting`, `Affected`      | Not available          | Not available                | Not available      | Affected By, Affects                    |
+| `Using`, `Used`              | Not available          | Not available                | Not available      | Test Case, Shared Steps and parameters  |
+| `MoveSource`, `MoveTarget`   | Not available          | Moved and promoted items     | Not available      | Not available                           |
+| `CloneSource`, `CloneTarget` | Not available          | Cloned items                 | Not available      | Not available                           |
+| `Related`                    | Not available          | Other linked items           | Not available      | Every other type of link, custom or not |
+
+¹ Requires authentication, and is left out without. On GitHub Enterprise Server, that also applies to `Parent` and `Child`.\
+² Only on github.com, not on GitHub Enterprise Server.
+
+`GetPullRequestsAsync` of a work item and `GetWorkItemsAsync` of a pull request work the same way. There, the pull request
+always comes first: with `Closes`, the pull request closes the work item, whichever of the two you started from.
+
+| `PullRequestRelationships` | GitHub                                    | GitLab                                    | Gitea and Forgejo         | Azure DevOps                              |
+|----------------------------|-------------------------------------------|-------------------------------------------|---------------------------|-------------------------------------------|
+| `Closes`                   | Linked manually or with a keyword¹        | Linked with a keyword                     | Linked with a keyword     | Not available, see `Linked`               |
+| `Reopens`                  | Not available                             | Not available                             | Linked with a keyword     | Not available                             |
+| `Mentions`                 | Yes                                       | Yes                                       | Yes                       | Only from the side of the pull request    |
+| `MentionedBy`              | Yes                                       | Yes                                       | Yes                       | Only from the side of the work item       |
+| `Blocks`, `BlockedBy`      | Not available                             | Not available                             | Dependencies              | Not available                             |
+| `Linked`                   | Not available                             | Not available                             | Not available             | Yes, whether or not merging closes it     |
+
+- Vendors tell which items mention an item, but not which ones it mentions itself. `Mentioned` and `MentionedBy` are therefore
+  found by searching the description and comments for references such as `#1`, and take a request for every item that is
+  mentioned. Mentions in reviews of a pull request can be missing.
+- Items that can't be read are left out, as are links to other instances and, on Azure DevOps, to other organizations.
+- On Gitea and Forgejo, keywords such as `Fixes #1` count in the title, description and comments of a pull request, assuming
+  that the instance uses the default ones.
+- On GitLab, blocking links need a paid tier. Duplicates, moves and clones come from the notes in which GitLab records them, so
+  they are missing when those can't be read. A duplicate that was opened again no longer counts.
+- Without authentication, Azure DevOps only returns linked items in the same project.
 
 ## GitHub Enterprise Server
 
@@ -131,7 +165,7 @@ IPlatform platform = new GitHubPlatform(new()
 ```
 
 Use the address of the website, not that of the API. Parents and children of issues come from the GraphQL API on a server, so
-unlike on github.com, they require authentication. GitHub Enterprise Cloud with data residency, on ghe.com, is not supported.
+unlike on github.com, they are left out without authentication. GitHub Enterprise Cloud with data residency, on ghe.com, is not supported.
 
 ## Self-managed GitLab
 

@@ -16,6 +16,8 @@ public class GiteaTests
     private const string CommitOptions = "stat=false&verification=false&files=false";
     private const string NotFound = """{"message":"not found"}""";
 
+    private const string IsPull = ",\"pull_request\":{\"merged\":false}";
+
     private readonly StubServer _server = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -35,6 +37,11 @@ public class GiteaTests
 
     private static string Commit(string sha, string message = "m", string created = "2026-01-02T00:00:00Z") =>
         "{\"sha\":\"" + sha + "\",\"created\":\"" + created + "\",\"commit\":{\"message\":\"" + message + "\"}}";
+
+    private static string Reference(string action, string source) =>
+        "{\"type\":\"pull_ref\",\"ref_action\":\"" + action + "\",\"ref_issue\":" + source + "}";
+
+    private static string Comment(string body) => "{\"type\":\"comment\",\"body\":\"" + body + "\",\"ref_issue\":null}";
 
     private static string Describe(IWorkspaceItem item) => $"{item.WorkspacePath} {item.Id}";
 
@@ -183,8 +190,7 @@ public class GiteaTests
         Assert.Empty(item.Labels);
         Assert.Empty(item.Assignees);
         Assert.Equal("Ghost", item.Author);
-        Assert.Null(await item.GetParentAsync(Token));
-        Assert.Empty(await item.GetChildrenAsync(Token).ToListAsync(Token));
+        Assert.Empty(await item.GetLinkedWorkItemsAsync(WorkItemRelationships.Parent | WorkItemRelationships.Child, Token).ToListAsync(Token));
     }
 
     [Fact]
@@ -227,45 +233,62 @@ public class GiteaTests
     }
 
     [Fact]
-    public async Task RelatedWorkItems_AreTheReadableIssues()
+    public async Task LinkedWorkItems_AreTheReadableIssues()
     {
         const string hidden = """
             {"number":0,"title":"HIDDEN","html_url":"","repository":null,"state":"open","created_at":"1970-01-01T00:00:00Z","updated_at":"1970-01-01T00:00:00Z"}
             """;
-        var item = await GetWorkItemAsync(Issue(1));
+        var item = await GetWorkItemAsync(Issue(1, ",\"body\":\"like #2, #1 and `#90`\""));
         _server
             .On("GET /api/v1/repos/o/r/issues/1/dependencies?page=1&limit=50", $"[{Issue(2)},{hidden}]")
-            .On("GET /api/v1/repos/o/r/issues/1/dependencies?page=2&limit=50", $"[{Issue(3, ",\"pull_request\":{}")},{Issue(4)}]")
+            .On("GET /api/v1/repos/o/r/issues/1/dependencies?page=2&limit=50", $"[{Issue(3, IsPull)},{Issue(4)}]")
             .On("GET /api/v1/repos/o/r/issues/1/dependencies?page=3&limit=50", "[]")
             .On("GET /api/v1/repos/o/r/issues/1/blocks?page=1&limit=50", $"[{Issue(7, repository: "o/other")}]")
-            .On("GET /api/v1/repos/o/r/issues/1/blocks?page=2&limit=50", "null");
+            .On("GET /api/v1/repos/o/r/issues/1/blocks?page=2&limit=50", "null")
+            .On(
+                "GET /api/v1/repos/o/r/issues/1/timeline?page=1&limit=50",
+                $"[{Reference("none", Issue(4))},{Reference("closes", Issue(5, IsPull))},{Comment("and o/other#8")},{{\"type\":\"label\",\"body\":\"#91\"}}]")
+            .On("GET /api/v1/repos/o/r/issues/1/timeline?page=2&limit=50", "[]")
+            .On("GET /api/v1/repos/o/other/issues/8", Issue(8, repository: "o/other"));
 
-        var related = await item.GetRelatedWorkItemsAsync(Token).ToListAsync(Token);
-
-        Assert.Equal(["o/r 2", "o/r 4", "o/other 7"], related.Select(Describe));
+        Assert.Equal(
+            ["o/r 2: Blocker, Mentioned", "o/r 4: Blocker, Mentioning", "o/other 7: Blocked", "o/other 8: Mentioned"],
+            await item.GetLinkedWorkItemsAsync(cancellationToken: Token).DescribeAsync());
     }
 
     [Fact]
-    public async Task WorkItemPullRequests_AreTheReadableOnesThatCloseTheIssue()
+    public async Task Dependencies_CanBeTurnedOff()
     {
-        static string Reference(string action, string source) => "{\"type\":\"pull_ref\",\"ref_action\":\"" + action + "\",\"ref_issue\":" + source + "}";
-        const string isPull = ",\"pull_request\":{\"merged\":false}";
         var item = await GetWorkItemAsync(Issue(1));
+        _server.On("GET /api/v1/repos/o/r/issues/1/dependencies?page=1&limit=50", NotFound, HttpStatusCode.NotFound);
+
+        Assert.Empty(await item.GetLinkedWorkItemsAsync(WorkItemRelationships.Blocker, Token).ToListAsync(Token));
+    }
+
+    [Fact]
+    public async Task WorkItemPullRequests_AreTheReadableOnes()
+    {
+        var item = await GetWorkItemAsync(Issue(1, ",\"body\":\"broken by !6\""));
         _server
             .On(
                 "GET /api/v1/repos/o/r/issues/1/timeline?page=1&limit=50",
-                $"[{Reference("closes", Issue(5, isPull))},{Reference("none", Issue(6, isPull))},{Reference("closes", Issue(5, isPull))}]")
+                $"[{Reference("closes", Issue(5, IsPull))},{Reference("none", Issue(6, IsPull))},{Reference("closes", Issue(5, IsPull))}]")
             .On(
                 "GET /api/v1/repos/o/r/issues/1/timeline?page=2&limit=50",
-                $"[{{\"type\":\"comment\",\"ref_action\":\"none\",\"ref_issue\":null}},{Reference("closes", Issue(2, isPull, "o/other"))},{Reference("closes", Issue(9, isPull))}]")
+                $"[{{\"type\":\"comment\",\"ref_action\":\"none\",\"ref_issue\":null}},{Reference("reopens", Issue(2, IsPull, "o/other"))},{Reference("closes", Issue(9, IsPull))},{Reference("none", Issue(3))}]")
             .On("GET /api/v1/repos/o/r/issues/1/timeline?page=3&limit=50", "null")
+            .On("GET /api/v1/repos/o/r/issues/1/dependencies?page=1&limit=50", $"[{Issue(5, IsPull)},{Issue(4)}]")
+            .On("GET /api/v1/repos/o/r/issues/1/dependencies?page=2&limit=50", "[]")
+            .On("GET /api/v1/repos/o/r/issues/1/blocks?page=1&limit=50", $"[{Issue(6, IsPull)}]")
+            .On("GET /api/v1/repos/o/r/issues/1/blocks?page=2&limit=50", "[]")
             .On("GET /api/v1/repos/o/r/pulls/5", Pull(5))
+            .On("GET /api/v1/repos/o/r/pulls/6", Pull(6, ",\"created_at\":\"2026-01-01T00:00:00Z\""))
             .On("GET /api/v1/repos/o/r/pulls/9", NotFound, HttpStatusCode.NotFound)
             .On("GET /api/v1/repos/o/other/pulls/2", Pull(2, ",\"created_at\":\"2026-02-01T00:00:00Z\"", "o/other"));
 
-        var pulls = await item.GetPullRequestsAsync(Token).ToListAsync(Token);
-
-        Assert.Equal(["o/other 2", "o/r 5"], pulls.Select(Describe));
+        Assert.Equal(
+            ["o/other 2: Reopens, Mentions", "o/r 5: Closes, Mentions, Blocks", "o/r 6: Mentions, MentionedBy, BlockedBy"],
+            await item.GetPullRequestsAsync(cancellationToken: Token).DescribeAsync());
     }
 
     [Fact]
@@ -275,16 +298,29 @@ public class GiteaTests
         _server
             .On(
                 "GET /api/v1/repos/o/r/issues/1/comments",
-                """[{"body":"also closes #6","created_at":"2026-01-03T00:00:00Z"},{"body":"closes #7, closes #8","created_at":"2026-01-03T00:00:00Z"}]""")
+                """[{"body":"reopens #6","created_at":"2026-01-03T00:00:00Z"},{"body":"closes #7, closes #8","created_at":"2026-01-03T00:00:00Z"}]""")
+            .On("GET /api/v1/repos/o/r/issues/1/timeline?page=1&limit=50", $"[{Reference("none", Issue(6))},{Reference("none", Issue(9, IsPull))}]")
+            .On("GET /api/v1/repos/o/r/issues/1/timeline?page=2&limit=50", "[]")
+            .On("GET /api/v1/repos/o/r/issues/1/blocks?page=1&limit=50", $"[{Issue(10)}]")
+            .On("GET /api/v1/repos/o/r/issues/1/blocks?page=2&limit=50", "[]")
+            .On("GET /api/v1/repos/o/r/issues/1/dependencies?page=1&limit=50", $"[{Issue(11)}]")
+            .On("GET /api/v1/repos/o/r/issues/1/dependencies?page=2&limit=50", "[]")
             .On("GET /api/v1/repos/o/r/issues/2", Issue(2))
             .On("GET /api/v1/repos/o/other/issues/3", Issue(3, repository: "o/other"))
-            .On("GET /api/v1/repos/o/r/issues/6", Issue(6))
-            .On("GET /api/v1/repos/o/r/issues/7", Issue(7, ",\"pull_request\":{}"))
+            .On("GET /api/v1/repos/o/r/issues/5", Issue(5))
+            .On("GET /api/v1/repos/o/r/issues/7", Issue(7, IsPull))
             .On("GET /api/v1/repos/o/r/issues/8", NotFound, HttpStatusCode.NotFound);
 
-        var items = await pull.GetWorkItemsAsync(Token).ToListAsync(Token);
-
-        Assert.Equal(["o/r 2", "o/other 3", "o/r 6"], items.Select(Describe));
+        Assert.Equal(
+            [
+                "o/r 2: Closes, Mentions",
+                "o/other 3: Closes, Mentions",
+                "o/r 5: Mentions",
+                "o/r 6: Reopens, Mentions, MentionedBy",
+                "o/r 10: Blocks",
+                "o/r 11: BlockedBy",
+            ],
+            await pull.GetWorkItemsAsync(cancellationToken: Token).DescribeAsync());
     }
 
     [Theory]
@@ -311,7 +347,8 @@ public class GiteaTests
     [InlineData(null, "")]
     public void ClosingReferences_IgnoreCodeInMarkdown(string? text, string expected)
     {
-        var references = GiteaLinks.FindClosingReferencesInMarkdown(text, new RepositoryDto { FullName = "o/r", HtmlUrl = "https://gitea.com/o/r" });
+        var references = GiteaLinks.FindReferencesInMarkdown(text, "o/r", "https://gitea.com/o/r/issues/1")
+            .Where(reference => reference.Relationships.HasFlag(PullRequestRelationships.Closes));
 
         Assert.Equal(expected, string.Join("|", references.Select(reference => reference.Number)));
     }

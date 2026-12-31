@@ -31,7 +31,7 @@ public sealed class GitLabPlatform : IPlatform
         _client = new GitLabClient(CreateApi("api/v4/", RestOptions), CreateApi("api/", GraphQLOptions), root);
 
         WebApiClient CreateApi(string path, JsonSerializerOptions jsonOptions) =>
-            new(new Uri(root, path), jsonOptions, PrepareRequestAsync, createClient, timeProvider, options?.Cache);
+            new(new Uri(root, path), jsonOptions, PrepareRequestAsync, createClient, timeProvider, authentication is null, options?.Cache);
 
         Task PrepareRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             authentication?.AuthenticateAsync(request, timeProvider, cancellationToken) ?? Task.CompletedTask;

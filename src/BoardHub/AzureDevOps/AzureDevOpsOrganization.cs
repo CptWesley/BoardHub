@@ -24,6 +24,15 @@ internal sealed class AzureDevOpsOrganization(WebApiClient api, Uri root, string
     public string UrlPath(string? project = null) =>
         project is null ? Uri.EscapeDataString(name) : $"{Uri.EscapeDataString(name)}/{Uri.EscapeDataString(project)}";
 
+    /// <summary>
+    /// The path for requests that can reach every project. Azure DevOps only allows anonymous ones for a single project, so these
+    /// don't reach further than the given one.
+    /// </summary>
+    public string SharedPath(string project) => UrlPath(api.IsAnonymous ? project : null);
+
+    /// <summary>The address of the organization, without a slash at the end.</summary>
+    public Uri Address { get; } = new(root, Uri.EscapeDataString(name));
+
     public Uri WebUrl(string project, string relativePath = "") => new(root, UrlPath(project) + relativePath);
 
     /// <summary>Gets the types and their states, which every project can customize.</summary>
@@ -39,8 +48,12 @@ internal sealed class AzureDevOpsOrganization(WebApiClient api, Uri root, string
     }
 
     /// <summary>Streams work items from any project in the given order, leaving out the ones that can't be read.</summary>
+    /// <param name="ids">The ids of the work items.</param>
+    /// <param name="project">The only project to read from when access is anonymous.</param>
+    /// <param name="cancellationToken">Cancels the enumeration.</param>
     public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync(
         IReadOnlyList<int> ids,
+        string project,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         for (var offset = 0; offset < ids.Count; offset += WorkItemBatchSize)
@@ -53,7 +66,7 @@ internal sealed class AzureDevOpsOrganization(WebApiClient api, Uri root, string
                 ["errorPolicy"] = "omit",
             };
             var result = await api.PostAsync<ListDto<WorkItemDto?>>(
-                $"{UrlPath()}/_apis/wit/workitemsbatch?api-version=7.1", body, cancellationToken).ConfigureAwait(false);
+                $"{SharedPath(project)}/_apis/wit/workitemsbatch?api-version=7.1", body, cancellationToken).ConfigureAwait(false);
 
             var byId = result.Value.OfType<WorkItemDto>().ToDictionary(item => item.Id);
             foreach (var id in batch)

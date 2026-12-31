@@ -113,7 +113,12 @@ internal sealed class PullRequestDto
 /// <summary>Something that happened to an issue.</summary>
 internal sealed class TimelineEventDto
 {
-    /// <summary>What a reference from elsewhere does to the issue, such as "closes" or "none".</summary>
+    public string Type { get; set; } = string.Empty;
+
+    /// <summary>The text of a comment. Other events use it for their own purposes.</summary>
+    public string? Body { get; set; }
+
+    /// <summary>What a reference from elsewhere does to the issue, such as "closes", "reopens" or "none".</summary>
     public string? RefAction { get; set; }
 
     /// <summary>The issue or pull request with the reference, whether in its description or in a comment.</summary>

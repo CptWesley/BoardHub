@@ -25,11 +25,12 @@ public interface IPullRequest : IWorkspaceItem
     public string? MergeCommitHash { get; }
 
     /// <summary>
-    /// Streams the work items linked to this pull request, leaving out the ones that can't be read. GitHub does not allow
-    /// this anonymously. GitHub, GitLab, Gitea and Forgejo only link the issues that merging the pull request closes, not every
-    /// issue it mentions.
+    /// Streams the work items linked to this pull request, each of them once, leaving out the ones that can't be read. Without
+    /// authentication, GitHub does not reveal which issues the pull request closes, so these are left out as well.
     /// </summary>
+    /// <param name="filter">The relationships to look for. Requests that are only needed for others are not sent.</param>
     /// <param name="cancellationToken">Cancels the enumeration.</param>
     /// <returns>The linked work items, requested while enumerating.</returns>
-    public IAsyncEnumerable<IWorkItem> GetWorkItemsAsync(CancellationToken cancellationToken = default);
+    public IAsyncEnumerable<PullRequestWorkItem> GetWorkItemsAsync(
+        PullRequestRelationships filter = PullRequestRelationships.All, CancellationToken cancellationToken = default);
 }

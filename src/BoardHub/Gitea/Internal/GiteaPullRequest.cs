@@ -47,17 +47,56 @@ internal sealed class GiteaPullRequest(WebApiClient api, RepositoryDto repositor
 
     private string CommentsPath => $"repos/{WorkspacePath}/issues/{Id}/comments";
 
-    public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<PullRequestWorkItem> GetWorkItemsAsync(
+        PullRequestRelationships filter = PullRequestRelationships.All,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // Merging also closes the issues that the comments on the pull request refer to with a keyword.
-        var comments = await api.GetAsync<List<CommentDto>>(CommentsPath, cancellationToken).ConfigureAwait(false);
-        var references = GiteaLinks.FindClosingReferences(pull.Title, repository)
-            .Concat(comments
-                .Select(comment => comment.Body)
-                .Prepend(pull.Body)
-                .SelectMany(text => GiteaLinks.FindClosingReferencesInMarkdown(text, repository)));
-        foreach (var issue in await GiteaLinks.GetIssuesAsync(api, references, cancellationToken).ConfigureAwait(false))
-            yield return new GiteaWorkItem(api, issue);
+        const PullRequestRelationships fromTexts =
+            PullRequestRelationships.Closes | PullRequestRelationships.Reopens | PullRequestRelationships.Mentions;
+        var links = new LinkCollector<IWorkItem, PullRequestRelationships>(filter);
+        if (links.Wants(fromTexts))
+        {
+            // Merging also closes the issues that the comments on the pull request refer to with a keyword.
+            var comments = await api.GetAsync<List<CommentDto>>(CommentsPath, cancellationToken).ConfigureAwait(false);
+            var references = GiteaLinks.FindReferences(pull.Title, WorkspacePath, repository.HtmlUrl)
+                .Concat(comments
+                    .Select(comment => comment.Body)
+                    .Prepend(pull.Body)
+                    .SelectMany(text => GiteaLinks.FindReferencesInMarkdown(text, WorkspacePath, repository.HtmlUrl)));
+            foreach (var (path, number, relationships) in references)
+                links.Add(relationships, path, number.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (links.Wants(PullRequestRelationships.MentionedBy))
+        {
+            var events = await GiteaLinks.GetTimelineAsync(api, WorkspacePath, Id, cancellationToken).ConfigureAwait(false);
+            AddIssues(PullRequestRelationships.MentionedBy, events.Select(item => item.RefIssue).OfType<IssueDto>());
+        }
+
+        if (links.Wants(PullRequestRelationships.Blocks))
+        {
+            AddIssues(
+                PullRequestRelationships.Blocks,
+                await GiteaLinks.GetDependenciesAsync(api, WorkspacePath, Id, "blocks", cancellationToken).ConfigureAwait(false));
+        }
+
+        if (links.Wants(PullRequestRelationships.BlockedBy))
+        {
+            AddIssues(
+                PullRequestRelationships.BlockedBy,
+                await GiteaLinks.GetDependenciesAsync(api, WorkspacePath, Id, "dependencies", cancellationToken).ConfigureAwait(false));
+        }
+
+        var linked = await links.ResolveAsync(
+            (path, id) => GiteaLinks.FindWorkItemAsync(api, path, id, cancellationToken)).ConfigureAwait(false);
+        foreach (var (item, relationships) in linked)
+            yield return new PullRequestWorkItem(item, relationships);
+
+        void AddIssues(PullRequestRelationships relationship, IEnumerable<IssueDto> issues)
+        {
+            foreach (var other in issues.Where(other => other is { Repository: not null, PullRequest: null }))
+                links.Add(relationship, new GiteaWorkItem(api, other));
+        }
     }
 
     /// <summary>The conversation consists of plain comments, and reviews with a summary and comments on lines.</summary>

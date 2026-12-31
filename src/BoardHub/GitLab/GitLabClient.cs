@@ -49,10 +49,13 @@ internal sealed class GitLabClient(WebApiClient rest, WebApiClient graphQL, Uri 
     public Uri Root => root;
 
     /// <summary>Gets a work item of a project or group, or null when it does not exist or can't be read.</summary>
-    public async Task<IWorkItem?> FindWorkItemAsync(string workspacePath, int number, CancellationToken cancellationToken)
+    public Task<IWorkItem?> FindWorkItemAsync(string workspacePath, int number, CancellationToken cancellationToken) =>
+        FindWorkItemAsync(workspacePath, number.ToString(CultureInfo.InvariantCulture), cancellationToken);
+
+    public async Task<IWorkItem?> FindWorkItemAsync(string workspacePath, string number, CancellationToken cancellationToken)
     {
         var item = await QueryWorkItemAsync(
-            workspacePath, number.ToString(CultureInfo.InvariantCulture), WorkItemFields, item => item, cancellationToken).ConfigureAwait(false);
+            workspacePath, number, WorkItemFields, item => item, cancellationToken).ConfigureAwait(false);
         return item is null ? null : new GitLabWorkItem(this, item);
     }
 

@@ -132,6 +132,19 @@ internal sealed class IssueLinksDto
     [JsonPropertyName("subIssues")]
     public LinkConnectionDto? SubIssues { get; set; }
 
+    [JsonPropertyName("trackedIssues")]
+    public LinkConnectionDto? TrackedIssues { get; set; }
+
+    [JsonPropertyName("trackedInIssues")]
+    public LinkConnectionDto? TrackedInIssues { get; set; }
+
+    [JsonPropertyName("duplicateOf")]
+    public LinkDto? DuplicateOf { get; set; }
+
+    /// <summary>Only the events that mark an issue as a duplicate.</summary>
+    [JsonPropertyName("timelineItems")]
+    public DuplicateEventConnectionDto? TimelineItems { get; set; }
+
     public LinkDto? Parent { get; set; }
 }
 
@@ -140,9 +153,24 @@ internal sealed class LinkConnectionDto
     public List<LinkDto?>? Nodes { get; set; }
 }
 
+internal sealed class DuplicateEventConnectionDto
+{
+    public List<DuplicateEventDto?>? Nodes { get; set; }
+}
+
+internal sealed class DuplicateEventDto
+{
+    /// <summary>The issue that was marked, which has no number when it is a pull request.</summary>
+    public LinkDto? Duplicate { get; set; }
+}
+
 /// <summary>A linked issue or pull request.</summary>
 internal sealed class LinkDto
 {
+    /// <summary>Only requested for issues that were marked as a duplicate, as that can be undone.</summary>
+    [JsonPropertyName("duplicateOf")]
+    public LinkDto? DuplicateOf { get; set; }
+
     public int Number { get; set; }
     public LinkRepositoryDto Repository { get; set; } = new();
 }
@@ -151,6 +179,21 @@ internal sealed class LinkRepositoryDto
 {
     [JsonPropertyName("nameWithOwner")]
     public string NameWithOwner { get; set; } = string.Empty;
+}
+
+/// <summary>Something that happened to an issue or pull request.</summary>
+internal sealed class TimelineEventDto
+{
+    /// <summary>The text of a comment or review; null for other events.</summary>
+    public string? Body { get; set; }
+
+    /// <summary>What mentions the issue or pull request, whether in its description or in a comment; null for other events.</summary>
+    public TimelineSourceDto? Source { get; set; }
+}
+
+internal sealed class TimelineSourceDto
+{
+    public IssueDto? Issue { get; set; }
 }
 
 internal sealed class CommentDto

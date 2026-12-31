@@ -88,7 +88,7 @@ internal sealed class AzureDevOpsWorkspace(
             for (var offset = 0; offset < ids.Count;)
             {
                 var batch = ids.Skip(offset).Take(batchSize).ToList();
-                await foreach (var item in organization.GetWorkItemsAsync(batch, cancellationToken).ConfigureAwait(false))
+                await foreach (var item in organization.GetWorkItemsAsync(batch, project.Name, cancellationToken).ConfigureAwait(false))
                 {
                     // Two types can use the same state name with a different meaning, so check again per item.
                     if (state is null || item.State == state)
@@ -159,7 +159,7 @@ internal sealed class AzureDevOpsWorkspace(
             ids.AddRange(result.ArtifactUrisQueryResult.Values.SelectMany(items => items).Select(item => item.Id));
         }
 
-        await foreach (var item in organization.GetWorkItemsAsync([.. ids.Distinct()], cancellationToken).ConfigureAwait(false))
+        await foreach (var item in organization.GetWorkItemsAsync([.. ids.Distinct()], project.Name, cancellationToken).ConfigureAwait(false))
             yield return item;
     }
 

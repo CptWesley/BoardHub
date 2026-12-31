@@ -11,12 +11,7 @@ internal sealed class AzureDevOpsWorkItem(
     WorkItemFields fields,
     WorkItemState state) : IWorkItem
 {
-    private const string ParentRelation = "System.LinkTypes.Hierarchy-Reverse";
-    private const string ChildRelation = "System.LinkTypes.Hierarchy-Forward";
     private const string ArtifactRelation = "ArtifactLink";
-
-    /// <summary>Links to work items in other organizations, whose ids mean something else here.</summary>
-    private const string RemoteRelationPrefix = "System.LinkTypes.Remote.";
 
     private const string PullRequestUrlPrefix = "vstfs:///Git/PullRequestId/";
 
@@ -58,34 +53,70 @@ internal sealed class AzureDevOpsWorkItem(
 
     public IReadOnlyList<string> Assignees { get; } = fields.AssignedTo is { } assignee ? [assignee] : [];
 
-    public async Task<IWorkItem?> GetParentAsync(CancellationToken cancellationToken = default)
-    {
-        var parents = organization.GetWorkItemsAsync(LinkedIds(link => link.Rel == ParentRelation), cancellationToken);
-        await using var enumerator = parents.ConfigureAwait(false).GetAsyncEnumerator();
-        return await enumerator.MoveNextAsync() ? enumerator.Current : null;
-    }
-
-    public IAsyncEnumerable<IWorkItem> GetChildrenAsync(CancellationToken cancellationToken = default) =>
-        organization.GetWorkItemsAsync(LinkedIds(link => link.Rel == ChildRelation), cancellationToken);
-
-    public IAsyncEnumerable<IWorkItem> GetRelatedWorkItemsAsync(CancellationToken cancellationToken = default) =>
-        organization.GetWorkItemsAsync(LinkedIds(IsRelatedWorkItem), cancellationToken);
-
-    public async IAsyncEnumerable<IPullRequest> GetPullRequestsAsync(
+    public async IAsyncEnumerable<LinkedWorkItem> GetLinkedWorkItemsAsync(
+        WorkItemRelationships filter = WorkItemRelationships.All,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var ids = LinkedIds(link =>
-            link.Rel == ArtifactRelation && link.Url.StartsWith(PullRequestUrlPrefix, StringComparison.OrdinalIgnoreCase));
+        var references = (item.Relations ?? [])
+            .Select(link => (link.Url, Relationship: AzureDevOpsLinks.GetRelationship(link.Rel) & filter))
+            .Where(link => link.Relationship != WorkItemRelationships.None)
+            .Select(link => (Id: LinkedId(link.Url), link.Relationship))
+            .ToList();
+        if ((filter & WorkItemRelationships.Mentioned) != 0)
+        {
+            references.AddRange((await FindMentionsAsync(cancellationToken).ConfigureAwait(false))
+                .Where(mention => !mention.IsPullRequest && mention.Id != item.Id)
+                .Select(mention => (mention.Id, WorkItemRelationships.Mentioned)));
+        }
+
+        // Items can be linked in several ways at once.
+        var links = references.ToLookup(link => link.Id.ToString(CultureInfo.InvariantCulture), link => link.Relationship);
+        var items = organization.GetWorkItemsAsync(
+            [.. references.Select(link => link.Id).Distinct()], fields.Project, cancellationToken);
+        await foreach (var linked in items.ConfigureAwait(false))
+            yield return new LinkedWorkItem(linked, links[linked.Id].Aggregate((all, relationship) => all | relationship));
+    }
+
+    public async IAsyncEnumerable<LinkedPullRequest> GetPullRequestsAsync(
+        PullRequestRelationships filter = PullRequestRelationships.All,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var references = new List<(int Id, PullRequestRelationships Relationship)>();
+        if ((filter & PullRequestRelationships.Linked) != 0)
+        {
+            references.AddRange((item.Relations ?? [])
+                .Where(link => link.Rel == ArtifactRelation && link.Url.StartsWith(PullRequestUrlPrefix, StringComparison.OrdinalIgnoreCase))
+                .Select(link => (LinkedId(link.Url), PullRequestRelationships.Linked)));
+        }
+
+        if ((filter & PullRequestRelationships.MentionedBy) != 0)
+        {
+            references.AddRange((await FindMentionsAsync(cancellationToken).ConfigureAwait(false))
+                .Where(mention => mention.IsPullRequest)
+                .Select(mention => (mention.Id, PullRequestRelationships.MentionedBy)));
+        }
 
         // Pull requests can live in another project than the work item, but their ids are unique within the organization.
-        var pulls = await Task.WhenAll(ids.Select(id => organization.Api.FindAsync<PullRequestDto>(
-            $"{organization.UrlPath()}/_apis/git/pullrequests/{id}?api-version=7.1", cancellationToken))).ConfigureAwait(false);
+        var links = references.ToLookup(link => link.Id, link => link.Relationship);
+        var pulls = await Task.WhenAll(links.Select(link => organization.Api.FindAsync<PullRequestDto>(
+            $"{organization.SharedPath(fields.Project)}/_apis/git/pullrequests/{link.Key}?api-version=7.1",
+            cancellationToken))).ConfigureAwait(false);
         foreach (var pull in pulls.OfType<PullRequestDto>().OrderByDescending(pull => pull.PullRequestId))
-            yield return new AzureDevOpsPullRequest(organization, pull.Repository.Project, pull);
+        {
+            yield return new LinkedPullRequest(
+                new AzureDevOpsPullRequest(organization, pull.Repository.Project, pull),
+                links[pull.PullRequestId].Aggregate((all, relationship) => all | relationship));
+        }
     }
 
     public async IAsyncEnumerable<IDiscussion> GetDiscussionsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await foreach (var comment in GetCommentsAsync(cancellationToken).ConfigureAwait(false))
+            yield return new Discussion([new Comment(comment.CreatedDate, comment.CreatedBy?.DisplayName ?? string.Empty, comment.Text ?? string.Empty)]);
+    }
+
+    private async IAsyncEnumerable<WorkItemCommentDto> GetCommentsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         string? continuationToken = null;
         do
@@ -96,25 +127,26 @@ internal sealed class AzureDevOpsWorkItem(
                 cancellationToken).ConfigureAwait(false);
 
             foreach (var comment in page.Comments)
-                yield return new Discussion([new Comment(comment.CreatedDate, comment.CreatedBy?.DisplayName ?? string.Empty, comment.Text ?? string.Empty)]);
+                yield return comment;
             continuationToken = page.ContinuationToken;
         }
         while (!string.IsNullOrEmpty(continuationToken));
     }
 
-    // Projects can define their own link types, so recognize the relations that are something else instead.
-    private static bool IsRelatedWorkItem(RelationDto link) =>
-        link.Rel is not (ParentRelation or ChildRelation or ArtifactRelation or "AttachedFile" or "Hyperlink")
-        && !link.Rel.StartsWith(RemoteRelationPrefix, StringComparison.Ordinal);
+    /// <summary>Finds what the description and comments mention.</summary>
+    private async Task<List<(int Id, bool IsPullRequest)>> FindMentionsAsync(CancellationToken cancellationToken)
+    {
+        var mentions = AzureDevOpsLinks.FindReferences(Description, organization.Address).ToList();
+        await foreach (var comment in GetCommentsAsync(cancellationToken).ConfigureAwait(false))
+            mentions.AddRange(AzureDevOpsLinks.FindReferences(comment.Text, organization.Address));
+        return mentions;
+    }
 
     // The URL of a link ends with the id: https://dev.azure.com/organization/_apis/wit/workItems/42 for a work item,
-    // vstfs:///Git/PullRequestId/project%2frepository%2f42 for a pull request. Items can be linked in several ways at once.
-    private List<int> LinkedIds(Func<RelationDto, bool> predicate) =>
-    [
-        .. (item.Relations ?? [])
-            .Where(predicate)
-            .Select(link => Uri.UnescapeDataString(link.Url))
-            .Select(url => int.Parse(url.Substring(url.LastIndexOf('/') + 1), CultureInfo.InvariantCulture))
-            .Distinct(),
-    ];
+    // vstfs:///Git/PullRequestId/project%2frepository%2f42 for a pull request.
+    private static int LinkedId(string url)
+    {
+        var path = Uri.UnescapeDataString(url);
+        return int.Parse(path.Substring(path.LastIndexOf('/') + 1), CultureInfo.InvariantCulture);
+    }
 }
