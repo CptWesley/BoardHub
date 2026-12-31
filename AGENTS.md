@@ -61,6 +61,12 @@ dotnet pack src/BoardHub.slnx -c Release -o <directory>
 - If it is published, bump it yourself: the patch for fixes only, the minor for new features or changed behavior, the major for breaking changes. Start a new `(unreleased)` entry at the top of `CHANGELOG.md`, and replace `PackageReleaseNotes` with it, so `package.props` only carries the new version's notes.
 - On release, replace `(unreleased)` with the date of the tag.
 
+## CI and Publishing
+
+`.github/workflows/ci.yml` tests every target framework on Windows, and the latest one with the integration tests on Ubuntu. It fails when packing changes `CompatibilitySuppressions.xml`, so commit that file along with the API change. The warning `Proj6013` only shows there, as lock files are only enabled on CI.
+
+A tag `v1.2.3` packs version 1.2.3 and pushes it to nuget.org through trusted publishing: the repository secret `NUGET_USER` holds the nuget.org profile name, and nuget.org needs a trusted publishing policy for the workflow file `ci.yml`. It also pushes the package to GitHub Packages, and creates the tag's GitHub release with the package attached, as a prerelease for a tag such as `v1.2.3-beta`. The build provenance attestation requires the repository to be public. The version comes from the tag but the release notes from `package.props`, so make sure they match before tagging.
+
 ## Architecture
 
 `Core` has the public interfaces, plus the shared implementation in `Core/Internal`. The vendor folders (`GitHub`, `GitLab`, `Gitea`, `Forgejo`, `AzureDevOps`) only use `Core`, never each other, apart from Forgejo as described below. The compiler does not guard that. Each has the same shape:
