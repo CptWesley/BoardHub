@@ -12,3 +12,4 @@ Verify any file/type/command still exists before relying on an entry.
 - [2026-12-31-release-workflow.md](2026-12-31-release-workflow.md): how the CI and release workflow is set up, and how to rehearse it locally.
 - [2026-12-31-flaky-net48-tests.md](2026-12-31-flaky-net48-tests.md): why parallel requests got each other's responses from `StubServer` on .NET Framework, and how to reproduce failures that only CI has.
 - [2026-12-31-lock-type.md](2026-12-31-lock-type.md): how locks use `System.Threading.Lock` on .NET 9 and later without conditions at every field.
+- [2026-12-31-gitlab-duplicate-links.md](2026-12-31-gitlab-duplicate-links.md): why seeding GitLab sometimes timed out on a link that was stored twice, and how to look into the source and database of GitLab.
