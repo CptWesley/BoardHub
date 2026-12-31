@@ -9,9 +9,7 @@ namespace BoardHub.Core.Internal;
 /// <param name="timeProvider">Tells how old the handler is.</param>
 internal sealed class RotatingHandler(Func<HttpMessageHandler> createHandler, TimeSpan lifetime, TimeProvider timeProvider)
 {
-#pragma warning disable IDE0330, S9422 // .NET Standard has no System.Threading.Lock.
-    private readonly object _gate = new();
-#pragma warning restore IDE0330, S9422
+    private readonly Lock _gate = new();
     private HttpMessageHandler? _handler;
     private long _createdAt;
 

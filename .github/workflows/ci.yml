@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Every target framework, .NET Framework included. The runner has no Linux containers, so no integration tests.
+  test-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            5.0.x
+            6.0.x
+            7.0.x
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+      - run: dotnet test src/BoardHub.slnx -p:CollectCoverage=false --filter "FullyQualifiedName!~IntegrationTests"
+
+  # The latest framework only, with the integration tests, which start GitLab, Gitea and Forgejo in containers.
+  test-linux:
+    runs-on: ubuntu-latest
+    # GitLab takes minutes to start, but a server that never does should not hold a runner for six hours.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet test src/BoardHub.slnx -f net11.0 -p:CollectCoverage=false
+      # Packing also compares the API of the target frameworks. It writes new differences to CompatibilitySuppressions.xml instead of
+      # failing, so a change to that file means that they were not reviewed and committed.
+      - run: |
+          dotnet pack src/BoardHub.slnx -o artifacts
+          git diff --exit-code src/BoardHub/CompatibilitySuppressions.xml
+
+  # A tag v1.2.3 publishes version 1.2.3 to nuget.org, through trusted publishing: no API key is stored. It also pushes the package
+  # to GitHub Packages and attaches it to a GitHub release, both with the workflow's own token.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test-windows, test-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet pack src/BoardHub.slnx -o artifacts -p:Version="${GITHUB_REF_NAME#v}"
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: artifacts/*.nupkg
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      # Also pushes the symbols, the .snupkg next to the package.
+      - run: dotnet nuget push artifacts/*.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+      # GitHub Packages links the package to this repository through its RepositoryUrl. It takes no symbols.
+      - run: dotnet nuget push artifacts/*.nupkg --api-key ${{ secrets.GITHUB_TOKEN }} --source https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json --skip-duplicate --no-symbols
+      # The tag gets a release with generated notes and the package, a prerelease for a version with a suffix, such as v1.2.3-beta,
+      # as it is on nuget.org. An immutable release takes no assets once published, so gh keeps it a draft until the package is
+      # attached. A release that exists already, as one made in GitHub's web interface, published before this ran, stays as it is.
+      - run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" artifacts/*.nupkg --generate-notes --verify-tag --prerelease=${{ contains(github.ref_name, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
