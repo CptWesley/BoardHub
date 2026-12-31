@@ -46,42 +46,78 @@ internal sealed class GiteaWorkItem(WebApiClient api, IssueDto issue) : IWorkIte
 
     public IReadOnlyList<string> Assignees { get; } = [.. (issue.Assignees ?? []).Select(user => user.Login)];
 
-    private string ApiPath => $"repos/{WorkspacePath}/issues/{Id}";
-
-    public Task<IWorkItem?> GetParentAsync(CancellationToken cancellationToken = default) => Task.FromResult<IWorkItem?>(null);
-
-    public async IAsyncEnumerable<IWorkItem> GetChildrenAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        // Issues have no hierarchy.
-        await Task.CompletedTask.ConfigureAwait(false);
-        yield break;
-    }
-
-    public async IAsyncEnumerable<IWorkItem> GetRelatedWorkItemsAsync(
+    // Issues have no hierarchy.
+    public async IAsyncEnumerable<LinkedWorkItem> GetLinkedWorkItemsAsync(
+        WorkItemRelationships filter = WorkItemRelationships.All,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var related = await Task.WhenAll(
-            api.GetAllNumberedPagesAsync<IssueDto>($"{ApiPath}/dependencies", cancellationToken),
-            api.GetAllNumberedPagesAsync<IssueDto>($"{ApiPath}/blocks", cancellationToken)).ConfigureAwait(false);
+        var links = new LinkCollector<IWorkItem, WorkItemRelationships>(filter, this);
+        var blockers = GetDependenciesAsync(links.Wants(WorkItemRelationships.Blocker), "dependencies", cancellationToken);
+        var blocked = GetDependenciesAsync(links.Wants(WorkItemRelationships.Blocked), "blocks", cancellationToken);
+        var timeline = GetTimelineAsync(
+            links.Wants(WorkItemRelationships.Mentioning | WorkItemRelationships.Mentioned), cancellationToken);
+        await Task.WhenAll(blockers, blocked, timeline).ConfigureAwait(false);
 
-        // Pull requests can be dependencies too, and what can't be read is replaced by a placeholder without a repository.
-        foreach (var other in related.SelectMany(issues => issues).Where(issue => issue is { Repository: not null, PullRequest: null }))
-            yield return new GiteaWorkItem(api, other);
-    }
+        AddIssues(WorkItemRelationships.Blocker, await blockers.ConfigureAwait(false));
+        AddIssues(WorkItemRelationships.Blocked, await blocked.ConfigureAwait(false));
 
-    public async IAsyncEnumerable<IPullRequest> GetPullRequestsAsync(
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        var events = await api.GetAllNumberedPagesAsync<TimelineEventDto>($"{ApiPath}/timeline", cancellationToken).ConfigureAwait(false);
-        var links = events
-            .Where(item => item is { RefAction: "closes", RefIssue: { PullRequest: not null, Repository: not null } })
-            .Select(item => $"repos/{item.RefIssue!.Repository!.FullName}/pulls/{item.RefIssue.Number}")
-            .Distinct();
-        var pulls = await Task.WhenAll(links.Select(link => api.FindAsync<PullRequestDto>(link, cancellationToken))).ConfigureAwait(false);
-        foreach (var pull in pulls.OfType<PullRequestDto>().OrderByDescending(pull => pull.CreatedAt))
+        var events = await timeline.ConfigureAwait(false);
+        AddIssues(WorkItemRelationships.Mentioning, events.Select(item => item.RefIssue).OfType<IssueDto>());
+        foreach (var (path, id) in FindReferences(events))
+            links.Add(WorkItemRelationships.Mentioned, path, id);
+
+        var linked = await links.ResolveAsync(
+            (path, id) => GiteaLinks.FindWorkItemAsync(api, path, id, cancellationToken)).ConfigureAwait(false);
+        foreach (var (item, relationships) in linked)
+            yield return new LinkedWorkItem(item, relationships);
+
+        void AddIssues(WorkItemRelationships relationship, IEnumerable<IssueDto> issues)
         {
-            // Only the source of a pull request can be without a repository.
-            yield return new GiteaPullRequest(api, pull.Base.Repo!, pull);
+            foreach (var other in issues.Where(other => other is { Repository: not null, PullRequest: null }))
+                links.Add(relationship, new GiteaWorkItem(api, other));
+        }
+    }
+
+    public async IAsyncEnumerable<LinkedPullRequest> GetPullRequestsAsync(
+        PullRequestRelationships filter = PullRequestRelationships.All,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        const PullRequestRelationships fromTimeline = PullRequestRelationships.Closes | PullRequestRelationships.Reopens
+            | PullRequestRelationships.Mentions | PullRequestRelationships.MentionedBy;
+        var links = new LinkCollector<IPullRequest, PullRequestRelationships>(filter);
+        var timeline = GetTimelineAsync(links.Wants(fromTimeline), cancellationToken);
+        var blockers = GetDependenciesAsync(links.Wants(PullRequestRelationships.Blocks), "dependencies", cancellationToken);
+        var blocked = GetDependenciesAsync(links.Wants(PullRequestRelationships.BlockedBy), "blocks", cancellationToken);
+        await Task.WhenAll(timeline, blockers, blocked).ConfigureAwait(false);
+
+        var events = await timeline.ConfigureAwait(false);
+        foreach (var item in events)
+        {
+            var action = item.RefAction switch
+            {
+                "closes" => PullRequestRelationships.Closes,
+                "reopens" => PullRequestRelationships.Reopens,
+                _ => PullRequestRelationships.None,
+            };
+            AddPull(item.RefIssue, PullRequestRelationships.Mentions | action);
+        }
+
+        foreach (var (path, id) in FindReferences(events))
+            links.Add(PullRequestRelationships.MentionedBy, path, id);
+        foreach (var other in await blockers.ConfigureAwait(false))
+            AddPull(other, PullRequestRelationships.Blocks);
+        foreach (var other in await blocked.ConfigureAwait(false))
+            AddPull(other, PullRequestRelationships.BlockedBy);
+
+        var linked = await links.ResolveAsync(
+            (path, id) => GiteaLinks.FindPullRequestAsync(api, path, id, cancellationToken)).ConfigureAwait(false);
+        foreach (var (pull, relationships) in linked.OrderByDescending(link => link.Item.CreatedAt))
+            yield return new LinkedPullRequest(pull, relationships);
+
+        void AddPull(IssueDto? other, PullRequestRelationships relationships)
+        {
+            if (other is { Repository: { } repository, PullRequest: not null })
+                links.Add(relationships, repository.FullName, other.Number.ToString(CultureInfo.InvariantCulture));
         }
     }
 
@@ -89,8 +125,25 @@ internal sealed class GiteaWorkItem(WebApiClient api, IssueDto issue) : IWorkIte
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         // This resource has no pages.
-        var comments = await api.GetAsync<List<CommentDto>>($"{ApiPath}/comments", cancellationToken).ConfigureAwait(false);
+        var comments = await api.GetAsync<List<CommentDto>>($"repos/{WorkspacePath}/issues/{Id}/comments", cancellationToken).ConfigureAwait(false);
         foreach (var comment in comments)
             yield return GiteaMapping.Discussion(comment);
     }
+
+    private Task<IEnumerable<IssueDto>> GetDependenciesAsync(bool isWanted, string direction, CancellationToken cancellationToken) =>
+        isWanted
+            ? GiteaLinks.GetDependenciesAsync(api, WorkspacePath, Id, direction, cancellationToken)
+            : Task.FromResult<IEnumerable<IssueDto>>([]);
+
+    private Task<List<TimelineEventDto>> GetTimelineAsync(bool isWanted, CancellationToken cancellationToken) =>
+        isWanted ? GiteaLinks.GetTimelineAsync(api, WorkspacePath, Id, cancellationToken) : Task.FromResult<List<TimelineEventDto>>([]);
+
+    /// <summary>Finds what the description and comments mention.</summary>
+    private IEnumerable<(string WorkspacePath, string Id)> FindReferences(IEnumerable<TimelineEventDto> events) =>
+        events
+            .Where(item => item.Type == "comment")
+            .Select(item => item.Body)
+            .Prepend(issue.Body)
+            .SelectMany(text => GiteaLinks.FindReferencesInMarkdown(text, WorkspacePath, issue.HtmlUrl))
+            .Select(reference => (reference.WorkspacePath, reference.Number.ToString(CultureInfo.InvariantCulture)));
 }

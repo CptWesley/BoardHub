@@ -47,34 +47,25 @@ public interface IWorkItem : IWorkspaceItem
     public DateTime UpdatedAt { get; }
 
     /// <summary>
-    /// Gets the item directly above this one in the hierarchy, or null when there is none. Gitea and Forgejo have no hierarchy.
+    /// Streams the work items linked to this one, each of them once, leaving out the ones that can't be read. The order is that
+    /// of the vendor, and differs per relationship. Relationships that the vendor does not have are never returned, nor are the
+    /// ones it does not reveal without authentication when the platform has none; the README lists both. Mentions of other items
+    /// are found by searching the description and comments, which takes a request for every item that is mentioned.
     /// </summary>
-    /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns>The parent, or null.</returns>
-    public Task<IWorkItem?> GetParentAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>Streams the items directly below this one in the hierarchy. Gitea and Forgejo have no hierarchy.</summary>
+    /// <param name="filter">The relationships to look for. Requests that are only needed for others are not sent.</param>
     /// <param name="cancellationToken">Cancels the enumeration.</param>
-    /// <returns>The children, requested while enumerating.</returns>
-    public IAsyncEnumerable<IWorkItem> GetChildrenAsync(CancellationToken cancellationToken = default);
+    /// <returns>The linked items, requested while enumerating.</returns>
+    public IAsyncEnumerable<LinkedWorkItem> GetLinkedWorkItemsAsync(
+        WorkItemRelationships filter = WorkItemRelationships.All, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Streams the items linked to this one outside the hierarchy, leaving out the ones that can't be read. On GitHub, these
-    /// are the issues that block this one or are blocked by it. On Azure DevOps, these are the items behind every other type
-    /// of link, such as related, predecessor or duplicate, except for links to other organizations. On GitLab, these are the
-    /// linked items, whether they are related, blocking or blocked. On Gitea and Forgejo, these are the issues that this one
-    /// depends on or that depend on it.
+    /// Streams the pull requests linked to this item, each of them once, newest first and whatever their state, leaving out the
+    /// ones that can't be read. Without authentication, GitHub does not reveal which pull requests close the item, so these are
+    /// left out as well.
     /// </summary>
-    /// <param name="cancellationToken">Cancels the enumeration.</param>
-    /// <returns>The related items, requested while enumerating.</returns>
-    public IAsyncEnumerable<IWorkItem> GetRelatedWorkItemsAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Streams the pull requests linked to this item, newest first and whatever their state, leaving out the ones that can't
-    /// be read. GitHub does not allow this anonymously. GitHub, GitLab, Gitea and Forgejo only link the pull requests that close
-    /// the issue when merged, not every pull request that mentions it.
-    /// </summary>
+    /// <param name="filter">The relationships to look for. Requests that are only needed for others are not sent.</param>
     /// <param name="cancellationToken">Cancels the enumeration.</param>
     /// <returns>The linked pull requests, requested while enumerating.</returns>
-    public IAsyncEnumerable<IPullRequest> GetPullRequestsAsync(CancellationToken cancellationToken = default);
+    public IAsyncEnumerable<LinkedPullRequest> GetPullRequestsAsync(
+        PullRequestRelationships filter = PullRequestRelationships.All, CancellationToken cancellationToken = default);
 }

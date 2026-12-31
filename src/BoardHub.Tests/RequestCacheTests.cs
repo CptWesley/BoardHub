@@ -110,9 +110,9 @@ public class RequestCacheTests
             .On("POST /graphql", """{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}""");
         var item = (await (await GetRepositoryAsync())!.GetWorkItemAsync("1", Token))!;
 
-        await Assert.ThrowsAsync<PlatformException>(async () => await item.GetPullRequestsAsync(Token).ToListAsync(Token));
-        Assert.Empty(await item.GetPullRequestsAsync(Token).ToListAsync(Token));
-        Assert.Empty(await item.GetPullRequestsAsync(Token).ToListAsync(Token));
+        await Assert.ThrowsAsync<PlatformException>(async () => await item.GetPullRequestsAsync(PullRequestRelationships.Closes, Token).ToListAsync(Token));
+        Assert.Empty(await item.GetPullRequestsAsync(PullRequestRelationships.Closes, Token).ToListAsync(Token));
+        Assert.Empty(await item.GetPullRequestsAsync(PullRequestRelationships.Closes, Token).ToListAsync(Token));
 
         Assert.Equal(4, _server.Requests.Count);
     }

@@ -14,6 +14,11 @@ public class GitLabTests
     private const string GraphQL = "POST /api/graphql";
     private const string NotFound = """{"message":"404 Not Found"}""";
 
+    private const WorkItemRelationships Hierarchy = WorkItemRelationships.Parent | WorkItemRelationships.Child;
+
+    private const WorkItemRelationships LinkTypes =
+        WorkItemRelationships.Blocker | WorkItemRelationships.Blocked | WorkItemRelationships.Related;
+
     private readonly StubServer _server = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -33,6 +38,14 @@ public class GitLabTests
     private static string WorkItemData(string item) => $$"""{"data":{"namespace":{"workItem":{{item}} } } }""";
 
     private static string FeatureData(string feature) => WorkItemData($"{{\"features\":{{{feature}}}}}");
+
+    private static string Note(string body, bool isSystem = true) =>
+        $$"""{"body":"{{body}}","createdAt":"2026-01-02T03:04:05Z","system":{{(isSystem ? "true" : "false")}}}""";
+
+    private static string Discussions(params string[] notes) =>
+        $"\"discussions\":{{\"nodes\":[{{\"notes\":{{\"nodes\":[{string.Join(",", notes)}]}}}}]}}";
+
+    private static string Notes(params string[] notes) => FeatureData($"\"notes\":{{{Discussions(notes)}}}");
 
     private static string ListData(string items, string? cursor = null) => $$"""
         {"data":{"project":{"workItems":{"pageInfo":{"hasNextPage":{{(cursor is null ? "false" : "true")}},"endCursor":"{{cursor}}"},"nodes":[{{items}}]} } } }
@@ -143,45 +156,96 @@ public class GitLabTests
             .On(GraphQL, FeatureData($"\"hierarchy\":{{\"children\":{{\"nodes\":[{Item(1)},{Item(2, path: "other/p")}]}}}}"))
             .On(GraphQL, FeatureData("\"hierarchy\":{\"parent\":null}"));
 
-        var parent = (await item.GetParentAsync(Token))!;
-        var children = await parent.GetChildrenAsync(Token).ToListAsync(Token);
+        var parent = Assert.Single(await item.GetLinkedWorkItemsAsync(WorkItemRelationships.Parent, Token).ToListAsync(Token)).WorkItem;
 
         Assert.Equal("g 5", Describe(parent));
         Assert.Equal(WorkItemKind.Epic, parent.Kind);
-        Assert.Equal(["g/s/p 1", "other/p 2"], children.Select(Describe));
+        Assert.Equal(
+            ["g/s/p 1: Child", "other/p 2: Child"],
+            await parent.GetLinkedWorkItemsAsync(WorkItemRelationships.Child, Token).DescribeAsync());
         Assert.Contains("\"variables\":{\"path\":\"g\",\"number\":\"5\",", _server.Requests[3].Body);
-        Assert.Null(await parent.GetParentAsync(Token));
+        Assert.Empty(await parent.GetLinkedWorkItemsAsync(WorkItemRelationships.Parent, Token).ToListAsync(Token));
     }
 
     [Fact]
-    public async Task RelatedWorkItems_LeaveOutUnreadableOnes()
+    public async Task LinkedItems_LeaveOutUnreadableOnes()
     {
+        static string Link(string type, string item) => $$"""{"linkType":"{{type}}","workItem":{{item}}}""";
         var item = await GetWorkItemAsync(Item(1));
         _server.On(GraphQL, FeatureData(
-            $"\"linkedItems\":{{\"linkedItems\":{{\"nodes\":[{{\"workItem\":{Item(2)}}},{{\"workItem\":null}},{{\"workItem\":{Item(3, path: "other/p")}}}]}}}}"));
+            $"\"linkedItems\":{{\"linkedItems\":{{\"nodes\":[{Link("relates_to", Item(2))},{Link("blocks", "null")},{Link("blocks", Item(3, path: "other/p"))},{Link("is_blocked_by", Item(4))}]}}}}"));
 
-        var related = await item.GetRelatedWorkItemsAsync(Token).ToListAsync(Token);
-
-        Assert.Equal(["g/s/p 2", "other/p 3"], related.Select(Describe));
+        Assert.Equal(
+            ["g/s/p 2: Related", "other/p 3: Blocked", "g/s/p 4: Blocker"],
+            await item.GetLinkedWorkItemsAsync(LinkTypes, Token).DescribeAsync());
     }
 
     [Fact]
-    public async Task WorkItemPullRequests_AreTheReadableOnesThatCloseTheIssue()
+    public async Task LinkedWorkItems_ComeFromNotes()
     {
-        var item = await GetWorkItemAsync(Item(1));
+        const string closed = ",\"state\":\"CLOSED\"";
+        var item = await GetWorkItemAsync(Item(1, closed + ",\"description\":\"like #2, !3 and `#90`\""));
+        _server
+            .On(GraphQL, Notes(
+                Note("mentioned in issue #2"),
+                Note("mentioned in epic &4"),
+                Note("mentioned in merge request !5"),
+                Note("mentioned in commit 0123456789"),
+                Note("marked this issue as a duplicate of other/p#6"),
+                Note("marked #7 as a duplicate of this issue"),
+                Note("marked #8 as a duplicate of this issue"),
+                Note("moved from old#9"),
+                Note("changed due date, see #91"),
+                Note("see g/s/p#2", isSystem: false)))
+            .On(GraphQL, WorkItemData(Item(7, closed)))
+            .On(GraphQL, WorkItemData(Item(8)))
+            .On(GraphQL, WorkItemData(Item(2)))
+            .On(GraphQL, WorkItemData(Item(4, path: "g/s")))
+            .On(GraphQL, WorkItemData("null"))
+            .On(GraphQL, WorkItemData(Item(9, path: "g/s/old")));
+
+        var links = await item.GetLinkedWorkItemsAsync(~(Hierarchy | LinkTypes), Token).DescribeAsync();
+
+        Assert.Equal(["g/s/p 2: Mentioning, Mentioned", "g/s 4: Mentioning", "g/s/p 7: Duplicate", "g/s/old 9: MoveSource"], links);
+        Assert.Contains("\"variables\":{\"path\":\"g/s\",\"number\":\"4\"}", _server.Requests[6].Body);
+        Assert.Contains("\"variables\":{\"path\":\"other/p\",\"number\":\"6\"}", _server.Requests[7].Body);
+    }
+
+    [Fact]
+    public async Task WorkItemPullRequests_AreTheReadableOnes()
+    {
+        var item = await GetWorkItemAsync(Item(1, ",\"description\":\"broken by other/p!2\""));
         _server
             .On(GraphQL, FeatureData("""
                 "development":{"closingMergeRequests":{"nodes":[
                   {"mergeRequest":{"iid":"5","project":{"fullPath":"g/s/p"}}},{"mergeRequest":null},
-                  {"mergeRequest":{"iid":"2","project":{"fullPath":"other/p"}}},{"mergeRequest":{"iid":"9","project":{"fullPath":"g/s/p"}}}]}}
+                  {"mergeRequest":{"iid":"9","project":{"fullPath":"g/s/p"}}}]}}
                 """))
+            .On(GraphQL, FeatureData("""
+                "development":{"relatedMergeRequests":{"nodes":[{"iid":"5","project":{"fullPath":"g/s/p"}},null]}}
+                """))
+            .On(GraphQL, Notes(Note("mentioned in merge request !5")))
             .On("GET /api/v4/projects/g%2Fs%2Fp/merge_requests/5", Pull(5))
             .On("GET /api/v4/projects/g%2Fs%2Fp/merge_requests/9", NotFound, HttpStatusCode.NotFound)
             .On("GET /api/v4/projects/other%2Fp/merge_requests/2", Pull(2, ",\"created_at\":\"2026-02-01T00:00:00Z\"", "other/p"));
 
-        var pulls = await item.GetPullRequestsAsync(Token).ToListAsync(Token);
+        Assert.Equal(
+            ["other/p 2: MentionedBy", "g/s/p 5: Closes, Mentions"],
+            await item.GetPullRequestsAsync(cancellationToken: Token).DescribeAsync());
+    }
 
-        Assert.Equal(["other/p 2", "g/s/p 5"], pulls.Select(Describe));
+    [Theory]
+    [InlineData("#1, GL-2 (p2#3) x/y/z#4 !5 z!6 &7 g#8", false, "g/s/p 1|g/s/p 2|g/s/p2 3|x/y/z 4|g/s/p 5!|g/s/z 6!|g/s 7|g/s/g 8")]
+    [InlineData("#1 p2#3 &7 top/sub&8", true, "g/s/p 1|g/s/p/p2 3|g/s/p 7|top/sub 8")]
+    [InlineData("https://gitlab.com/a/b/-/issues/1 https://gitlab.com/groups/g/-/epics/2 https://gitlab.com/a/b/-/merge_requests/3", false, "a/b 1|g 2|a/b 3!")]
+    [InlineData("https://git.example/a/b/-/issues/1 [text](#2) &#39; #5a a/#6", false, "")]
+    public void References_FollowTheSyntaxOfGitLab(string text, bool isGroup, string expected)
+    {
+        var references = GitLabLinks.FindReferences(text, "g/s/p", isGroup, new Uri("https://gitlab.com/"));
+
+        Assert.Equal(
+            expected,
+            string.Join("|", references.Select(reference => $"{reference.WorkspacePath} {reference.Id}{(reference.IsPullRequest ? "!" : string.Empty)}")));
     }
 
     [Fact]
@@ -192,11 +256,15 @@ public class GitLabTests
             .On(
                 "GET /api/v4/projects/g%2Fs%2Fp/merge_requests/1/closes_issues?per_page=100",
                 """[{"id":"JIRA-1","title":"external"},{"id":70,"iid":3,"web_url":"https://gitlab.com/other/p/-/work_items/3"}]""")
+            .On(
+                "GET /api/v4/projects/g%2Fs%2Fp/merge_requests/1/related_issues?per_page=100",
+                """[{"id":70,"iid":3,"web_url":"https://gitlab.com/other/p/-/work_items/3"}]""")
+            .On(GraphQL, $"{{\"data\":{{\"project\":{{\"mergeRequest\":{{{Discussions(Note("mentioned in issue other/p#3"), Note("mentioned in merge request !4"))}}}}}}}}}")
             .On(GraphQL, WorkItemData(Item(3, path: "other/p")));
 
-        var item = Assert.Single(await pull.GetWorkItemsAsync(Token).ToListAsync(Token));
-
-        Assert.Equal("other/p 3", Describe(item));
+        Assert.Equal(
+            ["other/p 3: Closes, Mentions, MentionedBy"],
+            await pull.GetWorkItemsAsync(cancellationToken: Token).DescribeAsync());
         Assert.EndsWith("\"variables\":{\"path\":\"other/p\",\"number\":\"3\"}}", _server.Requests.Last().Body);
     }
 

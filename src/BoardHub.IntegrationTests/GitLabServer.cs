@@ -13,8 +13,8 @@ public sealed class GitLabServer : SelfHostedServer
     /// <summary>A task below the open item.</summary>
     public string ChildItem { get; private set; } = string.Empty;
 
-    /// <summary>An item that is linked to the open item.</summary>
-    public string RelatedItem { get; private set; } = string.Empty;
+    /// <summary>The path of a second project. Its items are an original, a closed duplicate of that, and a clone of the original.</summary>
+    public string OtherWorkspacePath { get; private set; } = string.Empty;
 
     protected override string Image => "gitlab/gitlab-ce:19.7.0-ce.0";
 
@@ -96,11 +96,13 @@ public sealed class GitLabServer : SelfHostedServer
             await PostAsync($"{api}/issues", new { title = Scenario.FillerTitle }, cancellationToken);
 
         ChildItem = await CreateChildAsync(path, openItem.GetProperty("id").GetInt64(), cancellationToken);
-        RelatedItem = Number(await PostAsync($"{api}/issues", new { title = "Related" }, cancellationToken));
+        var relatedItemId = Number(await PostAsync($"{api}/issues", new { title = "Related", description = $"Like #{openItemId}" }, cancellationToken));
         await PostAsync(
             $"{api}/issues/{openItemId}/links",
-            new { target_project_id = project.GetProperty("id").GetInt64(), target_issue_iid = RelatedItem },
+            new { target_project_id = project.GetProperty("id").GetInt64(), target_issue_iid = relatedItemId },
             cancellationToken);
+
+        await SeedOtherProjectAsync(subgroup.GetProperty("id").GetInt64(), cancellationToken);
 
         var (mergedPullId, _) = await CreatePullAsync(
             api, Scenario.MergedPullBranch, "typo.txt", "Fix a typo", new { title = Scenario.MergedPullTitle }, cancellationToken);
@@ -131,6 +133,10 @@ public sealed class GitLabServer : SelfHostedServer
                 .GetProperty("closingMergeRequests").GetProperty("nodes").GetArrayLength() == 1,
             cancellationToken);
         await WaitForAsync(
+            () => GetAsync($"{api}/issues/{openItemId}/notes?per_page=100", cancellationToken),
+            notes => notes.EnumerateArray().Any(note => note.GetProperty("body").GetString() == $"mentioned in issue #{relatedItemId}"),
+            cancellationToken);
+        await WaitForAsync(
             () => GetAsync($"{api}/repository/commits/{commitHash}/merge_requests", cancellationToken),
             pulls => pulls.GetArrayLength() == 1,
             cancellationToken);
@@ -142,11 +148,24 @@ public sealed class GitLabServer : SelfHostedServer
             Token = token.GetProperty("token").GetString()!,
             OpenItem = openItemId,
             ClosedItem = closedItemId,
+            RelatedItem = relatedItemId,
             OpenPull = openPullId,
             MergedPull = mergedPullId,
             CommitHash = commitHash,
             MergeCommitHash = merged.GetProperty("merge_commit_sha").GetString()!,
         };
+    }
+
+    private async Task SeedOtherProjectAsync(long groupId, CancellationToken cancellationToken)
+    {
+        var project = await PostAsync(
+            "api/v4/projects", new { name = "other", namespace_id = groupId, visibility = "private" }, cancellationToken);
+        OtherWorkspacePath = project.GetProperty("path_with_namespace").GetString()!;
+        var issues = $"api/v4/projects/{project.GetProperty("id").GetInt64()}/issues";
+        var original = Number(await PostAsync(issues, new { title = "Original" }, cancellationToken));
+        var duplicate = Number(await PostAsync(issues, new { title = "Duplicate" }, cancellationToken));
+        await SendAsync(HttpMethod.Post, $"{issues}/{duplicate}/notes", new { body = $"/duplicate #{original}" }, cancellationToken);
+        await PostAsync($"{issues}/{original}/clone", new { to_project_id = project.GetProperty("id").GetInt64() }, cancellationToken);
     }
 
     private static string Number(JsonElement item) => item.GetProperty("iid").GetInt64().ToString();

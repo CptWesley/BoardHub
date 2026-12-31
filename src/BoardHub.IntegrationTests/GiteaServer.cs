@@ -13,9 +13,6 @@ public class GiteaServer : SelfHostedServer
     /// <summary>Only exists inside the container, so it is no secret.</summary>
     private const string Password = "boardhub-integration-tests";
 
-    /// <summary>An item that the open item depends on.</summary>
-    public string RelatedItem { get; private set; } = string.Empty;
-
     /// <summary>The first of the two commits of the merged pull request, whose branch is deleted.</summary>
     public string MergedPullFirstCommit { get; private set; } = string.Empty;
 
@@ -91,10 +88,10 @@ public class GiteaServer : SelfHostedServer
         for (var i = 0; i < Scenario.FillerCount; i++)
             await PostAsync($"{api}/issues", new { title = Scenario.FillerTitle }, cancellationToken);
 
-        RelatedItem = Number(await PostAsync($"{api}/issues", new { title = "Related" }, cancellationToken));
+        var relatedItemId = Number(await PostAsync($"{api}/issues", new { title = "Related", body = $"Like #{openItemId}" }, cancellationToken));
         await PostAsync(
             $"{api}/issues/{openItemId}/dependencies",
-            new { owner, repo = Scenario.ProjectName, index = int.Parse(RelatedItem) },
+            new { owner, repo = Scenario.ProjectName, index = int.Parse(relatedItemId) },
             cancellationToken);
 
         MergedPullFirstCommit = await CommitAsync(
@@ -129,6 +126,7 @@ public class GiteaServer : SelfHostedServer
             Token = token,
             OpenItem = openItemId,
             ClosedItem = closedItemId,
+            RelatedItem = relatedItemId,
             OpenPull = openPullId,
             MergedPull = mergedPullId,
             CommitHash = commitHash,

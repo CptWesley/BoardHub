@@ -25,6 +25,10 @@ public abstract class SelfHostedTests<TServer>(TServer server) : IClassFixture<T
     protected async Task<IPullRequest> GetPullRequestAsync(string id) =>
         Found(await (await GetWorkspaceAsync()).GetPullRequestAsync(id, Token));
 
+    /// <summary>Describes linked items as "id: relationships", so that tests can compare them at once.</summary>
+    protected static async Task<List<string>> DescribeAsync(IAsyncEnumerable<LinkedWorkItem> links) =>
+        await links.Select(link => $"{link.WorkItem.Id}: {link.Relationships}").ToListAsync(Token);
+
     protected static T Found<T>(T? value)
         where T : class
     {
@@ -236,13 +240,26 @@ public abstract class SelfHostedTests<TServer>(TServer server) : IClassFixture<T
         var pull = await GetPullRequestAsync(Scenario.OpenPull);
         var workspace = await GetWorkspaceAsync();
 
-        var pullsOfItem = await item.GetPullRequestsAsync(Token).ToListAsync(Token);
-        var itemsOfPull = await pull.GetWorkItemsAsync(Token).ToListAsync(Token);
+        var pullOfItem = Assert.Single(await item.GetPullRequestsAsync(cancellationToken: Token).ToListAsync(Token));
+        var itemOfPull = Assert.Single(await pull.GetWorkItemsAsync(cancellationToken: Token).ToListAsync(Token));
         var itemsOfCommit = await workspace.GetWorkItemsByCommitAsync(Scenario.CommitHash, Token).ToListAsync(Token);
 
-        Assert.Equal([Scenario.OpenPull], pullsOfItem.Select(found => found.Id));
-        Assert.Equal([Scenario.OpenItem], itemsOfPull.Select(found => found.Id));
+        const PullRequestRelationships expected = PullRequestRelationships.Closes | PullRequestRelationships.Mentions;
+        Assert.Equal((Scenario.OpenPull, expected), (pullOfItem.PullRequest.Id, pullOfItem.Relationships));
+        Assert.Equal((Scenario.OpenItem, expected), (itemOfPull.WorkItem.Id, itemOfPull.Relationships));
         Assert.Equal([Scenario.OpenItem], itemsOfCommit.Select(found => found.Id));
+    }
+
+    [Fact]
+    public async Task Mentions_AreReadFromBothSides()
+    {
+        var mentioned = await GetWorkItemAsync(Scenario.OpenItem);
+        var mentioning = await GetWorkItemAsync(Scenario.RelatedItem);
+
+        Assert.Equal(
+            [$"{Scenario.RelatedItem}: Mentioning"], await DescribeAsync(mentioned.GetLinkedWorkItemsAsync(WorkItemRelationships.Mentioning, Token)));
+        Assert.Equal(
+            [$"{Scenario.OpenItem}: Mentioned"], await DescribeAsync(mentioning.GetLinkedWorkItemsAsync(WorkItemRelationships.Mentioned, Token)));
     }
 
     [Fact]

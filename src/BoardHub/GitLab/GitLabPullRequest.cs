@@ -1,4 +1,5 @@
 using BoardHub.Core;
+using BoardHub.Core.Internal;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 
@@ -45,38 +46,70 @@ internal sealed class GitLabPullRequest(GitLabClient client, MergeRequestDto pul
     public string? MergeCommitHash =>
         State == PullRequestState.Merged ? pull.MergeCommitSha ?? pull.SquashCommitSha ?? pull.Sha : null;
 
-    public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<PullRequestWorkItem> GetWorkItemsAsync(
+        PullRequestRelationships filter = PullRequestRelationships.All,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // These lack the hierarchy and the name of the type, so only use them as links.
-        var issues = await client.Rest.GetAllPagesAsync<ClosingIssueDto>(
-            $"projects/{Uri.EscapeDataString(WorkspacePath)}/merge_requests/{Id}/closes_issues?per_page=100",
-            cancellationToken).ConfigureAwait(false);
-        var items = await Task.WhenAll(issues
-            .Where(issue => issue is { Iid: not null, WebUrl: not null })
-            .Select(issue => client.FindWorkItemAsync(
-                GitLabAddress.GetWorkspacePath(new Uri(issue.WebUrl!), client.Root),
-                issue.Iid!.Value,
-                cancellationToken))).ConfigureAwait(false);
-        foreach (var item in items.OfType<IWorkItem>())
-            yield return item;
+        var links = new LinkCollector<IWorkItem, PullRequestRelationships>(filter);
+        await AddIssuesAsync(PullRequestRelationships.Closes, "closes_issues").ConfigureAwait(false);
+        await AddIssuesAsync(PullRequestRelationships.Mentions, "related_issues").ConfigureAwait(false);
+        if (links.Wants(PullRequestRelationships.MentionedBy))
+        {
+            var discussions = new List<DiscussionDto>();
+            await foreach (var discussion in QueryDiscussionsAsync(cancellationToken).ConfigureAwait(false))
+                discussions.Add(discussion);
+
+            var references = GitLabMapping.Notes(discussions)
+                .Where(note => note.System && GitLabLinks.GetRelationship(note.Body) == WorkItemRelationships.Mentioning)
+                .SelectMany(note => GitLabLinks.FindReferences(note.Body, WorkspacePath, isGroup: false, client.Root));
+            foreach (var (path, id, _) in references.Where(reference => !reference.IsPullRequest))
+                links.Add(PullRequestRelationships.MentionedBy, path, id);
+        }
+
+        var linked = await links.ResolveAsync(
+            (path, id) => client.FindWorkItemAsync(path, id, cancellationToken)).ConfigureAwait(false);
+        foreach (var (item, relationships) in linked)
+            yield return new PullRequestWorkItem(item, relationships);
+
+        async Task AddIssuesAsync(PullRequestRelationships relationship, string list)
+        {
+            if (!links.Wants(relationship))
+                return;
+
+            // These lack the hierarchy and the name of the type, so only use them as links.
+            var issues = await client.Rest.GetAllPagesAsync<LinkedIssueDto>(
+                $"projects/{Uri.EscapeDataString(WorkspacePath)}/merge_requests/{Id}/{list}?per_page=100",
+                cancellationToken).ConfigureAwait(false);
+            foreach (var issue in issues)
+            {
+                if (issue is { Iid: { } number, WebUrl: { } url })
+                {
+                    links.Add(
+                        relationship,
+                        GitLabAddress.GetWorkspacePath(new Uri(url), client.Root),
+                        number.ToString(CultureInfo.InvariantCulture));
+                }
+            }
+        }
     }
 
     public async IAsyncEnumerable<IDiscussion> GetDiscussionsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var discussions = client.QueryPagesAsync(
-            $$"""
-            query($path: ID!, $number: String!, $after: String) {
-              project(fullPath: $path) { mergeRequest(iid: $number) { {{GitLabClient.Discussions}} } }
-            }
-            """,
-            new() { ["path"] = WorkspacePath, ["number"] = Id },
-            data => data.Project?.MergeRequest?.Discussions,
-            cancellationToken);
-        await foreach (var discussion in discussions.ConfigureAwait(false))
+        await foreach (var discussion in QueryDiscussionsAsync(cancellationToken).ConfigureAwait(false))
         {
             if (GitLabMapping.Discussion(discussion) is { } converted)
                 yield return converted;
         }
     }
+
+    private IAsyncEnumerable<DiscussionDto> QueryDiscussionsAsync(CancellationToken cancellationToken) => client.QueryPagesAsync(
+        $$"""
+        query($path: ID!, $number: String!, $after: String) {
+          project(fullPath: $path) { mergeRequest(iid: $number) { {{GitLabClient.Discussions}} } }
+        }
+        """,
+        new() { ["path"] = WorkspacePath, ["number"] = Id },
+        data => data.Project?.MergeRequest?.Discussions,
+        cancellationToken);
 }

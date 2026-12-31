@@ -8,6 +8,10 @@ internal static class GitLabMapping
     /// <summary>GitLab attributes the contributions of deleted accounts to "ghost".</summary>
     public static string Author(UserDto? user) => user?.Username ?? "ghost";
 
+    /// <summary>Gets everything in the discussions, including the notes in which GitLab records changes.</summary>
+    public static List<NoteDto> Notes(IEnumerable<DiscussionDto> discussions) =>
+        [.. discussions.SelectMany(discussion => discussion.Notes?.Nodes ?? []).OfType<NoteDto>()];
+
     /// <summary>Converts a discussion, or returns null when it only records changes, such as an added label.</summary>
     public static IDiscussion? Discussion(DiscussionDto discussion)
     {

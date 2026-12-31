@@ -46,31 +46,46 @@ internal sealed class AzureDevOpsPullRequest(AzureDevOpsOrganization organizatio
 
     public string? MergeCommitHash => State == PullRequestState.Merged ? pull.LastMergeCommit?.CommitId : null;
 
-    public async IAsyncEnumerable<IWorkItem> GetWorkItemsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<PullRequestWorkItem> GetWorkItemsAsync(
+        PullRequestRelationships filter = PullRequestRelationships.All,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var references = await organization.Api.GetAsync<ListDto<ResourceReferenceDto>>(
-            $"{organization.UrlPath(project.Name)}/_apis/git/repositories/{pull.Repository.Id}/pullRequests/{Id}/workitems?api-version=7.1",
-            cancellationToken).ConfigureAwait(false);
+        var references = new List<(int Id, PullRequestRelationships Relationship)>();
+        if ((filter & PullRequestRelationships.Linked) != 0)
+        {
+            var linked = await organization.Api.GetAsync<ListDto<ResourceReferenceDto>>(
+                $"{organization.UrlPath(project.Name)}/_apis/git/repositories/{pull.Repository.Id}/pullRequests/{Id}/workitems?api-version=7.1",
+                cancellationToken).ConfigureAwait(false);
+            references.AddRange(linked.Value.Select(reference => (
+                int.Parse(reference.Id, CultureInfo.InvariantCulture), PullRequestRelationships.Linked)));
+        }
+
+        if ((filter & PullRequestRelationships.Mentions) != 0)
+        {
+            var threads = await GetThreadsAsync(cancellationToken).ConfigureAwait(false);
+            references.AddRange(threads
+                .SelectMany(GetComments)
+                .Select(comment => comment.Content)
+                .Prepend(pull.Description)
+                .SelectMany(text => AzureDevOpsLinks.FindReferences(text, organization.Address))
+                .Where(mention => !mention.IsPullRequest)
+                .Select(mention => (mention.Id, PullRequestRelationships.Mentions)));
+        }
+
+        var links = references.ToLookup(link => link.Id.ToString(CultureInfo.InvariantCulture), link => link.Relationship);
         var items = organization.GetWorkItemsAsync(
-            [.. references.Value.Select(reference => int.Parse(reference.Id, CultureInfo.InvariantCulture))],
-            cancellationToken);
+            [.. references.Select(link => link.Id).Distinct()], project.Name, cancellationToken);
         await foreach (var item in items.ConfigureAwait(false))
-            yield return item;
+            yield return new PullRequestWorkItem(item, links[item.Id].Aggregate((all, relationship) => all | relationship));
     }
 
     public async IAsyncEnumerable<IDiscussion> GetDiscussionsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var threads = await organization.Api.GetAsync<ListDto<ThreadDto>>(
-            $"{organization.UrlPath(project.Name)}/_apis/git/repositories/{pull.Repository.Id}/pullRequests/{Id}/threads?api-version=7.1",
-            cancellationToken).ConfigureAwait(false);
-
         var discussions = new List<IDiscussion>();
-        foreach (var thread in threads.Value.Where(thread => !thread.IsDeleted))
+        foreach (var thread in await GetThreadsAsync(cancellationToken).ConfigureAwait(false))
         {
-            // Azure DevOps also logs events, such as votes and pushes, as "system" comments.
-            var comments = thread.Comments
-                .Where(comment => !comment.IsDeleted && comment.CommentType != "system")
+            var comments = GetComments(thread)
                 .OrderBy(comment => comment.PublishedDate)
                 .Select(comment => new Comment(comment.PublishedDate, comment.Author?.DisplayName ?? string.Empty, comment.Content ?? string.Empty))
                 .ToList();
@@ -88,6 +103,18 @@ internal sealed class AzureDevOpsPullRequest(AzureDevOpsOrganization organizatio
         foreach (var discussion in discussions.OrderBy(discussion => discussion.Comments[0].Timestamp))
             yield return discussion;
     }
+
+    private async Task<IEnumerable<ThreadDto>> GetThreadsAsync(CancellationToken cancellationToken)
+    {
+        var threads = await organization.Api.GetAsync<ListDto<ThreadDto>>(
+            $"{organization.UrlPath(project.Name)}/_apis/git/repositories/{pull.Repository.Id}/pullRequests/{Id}/threads?api-version=7.1",
+            cancellationToken).ConfigureAwait(false);
+        return threads.Value.Where(thread => !thread.IsDeleted);
+    }
+
+    // Azure DevOps also logs events, such as votes and pushes, as "system" comments.
+    private static IEnumerable<ThreadCommentDto> GetComments(ThreadDto thread) =>
+        thread.Comments.Where(comment => !comment.IsDeleted && comment.CommentType != "system");
 
     private static bool? IsResolved(string? status) => status switch
     {

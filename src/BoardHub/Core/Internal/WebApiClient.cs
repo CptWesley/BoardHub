@@ -12,6 +12,7 @@ namespace BoardHub.Core.Internal;
 /// <param name="prepareRequest">Adds the credentials and vendor-specific headers to a request.</param>
 /// <param name="createClient">Creates a client for a single request.</param>
 /// <param name="timeProvider">The clock of the platform, for the cache.</param>
+/// <param name="isAnonymous">Whether requests are sent without credentials.</param>
 /// <param name="cache">Keeps successful responses; null to send every request.</param>
 internal sealed class WebApiClient(
     Uri baseAddress,
@@ -19,9 +20,13 @@ internal sealed class WebApiClient(
     Func<HttpRequestMessage, CancellationToken, Task> prepareRequest,
     Func<HttpClient> createClient,
     TimeProvider timeProvider,
+    bool isAnonymous,
     IPlatformRequestCache? cache = null)
 {
     private const int MaxRedirects = 5;
+
+    /// <summary>Whether requests are sent without credentials, so that it is pointless to send those that need them.</summary>
+    public bool IsAnonymous => isAnonymous;
 
     public async Task<T> GetAsync<T>(string uri, CancellationToken cancellationToken) where T : class
     {

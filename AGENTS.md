@@ -54,7 +54,7 @@ dotnet pack src/BoardHub.slnx -c Release -o <directory>
 
 ## Versions and Release Notes
 
-`CHANGELOG.md` holds every version's notes, newest first, and the top entry is also the `PackageReleaseNotes` in `src/props/package.props`, word for word (XML-escaped there). Name the vendor when a change affects only one. A change users notice (an API, an option, a fix, a README section) gets a line in both, written as the existing ones are: what it does now, and what it did before for a fix. Refactorings, tests and CI changes get none.
+`CHANGELOG.md` holds every version's notes, newest first, and the top entry is also the `PackageReleaseNotes` in `src/props/package.props`, word for word (in a CDATA block there). Name the vendor when a change affects only one. A change users notice (an API, an option, a fix, a README section) gets a line in both, written as the existing ones are: what it does now, and what it did before for a fix. Refactorings, tests and CI changes get none.
 
 - Before adding a note, check whether the `<Version>` in `package.props` is already published: `curl -s https://api.nuget.org/v3-flatcontainer/boardhub/index.json` lists nuget.org's versions (a 404 means none are), and `git tag -l v<version>` shows whether it was tagged. A tag counts as released even when nuget.org lacks the version.
 - If it is unpublished, add the note to its entry, marked `(unreleased)`, and leave the version as it is.
@@ -74,14 +74,17 @@ All vendor requests go through `Core/Internal/WebApiClient`, apart from those fo
 - `FindAsync` returns null for 404 and 410; `GetAsync` throws.
 - `PostAsync` is for queries only. Responses can come from the cache, so never post anything that changes data.
 - GraphQL and some searches report failures or incomplete results with status 200. Pass `isCacheable` so that these are not cached.
+- `IsAnonymous` tells whether there are credentials. Skip requests for links that the vendor refuses without them.
 - Connections come from `SharedHttpClientFactory`. Create a client per request and never store one, or DNS changes are missed on .NET Standard.
+
+Links between items are flags, as items can be linked in several ways. `LinkCollector` combines what several requests return about the same item, ignores what the filter leaves out, and requests items of which only the address is known. Ask it with `Wants` before sending a request. Azure DevOps doesn't use it, as it can request all linked items at once. No vendor lists what an item mentions, so every vendor has a `*Links` class that finds references in texts.
 
 Where the vendors differ:
 
-- **GitHub** uses REST. `GitHubLinks` uses GraphQL for links between issues and pull requests, and for parents and children on Enterprise Server, where REST lacks them. REST lists pull requests as issues too, so these have to be filtered out.
-- **GitLab** uses GraphQL for work items and REST for everything else; `GitLabClient` combines the two. Epics belong to groups, so a work item's `WorkspacePath` is not always a workspace that can be opened.
+- **GitHub** uses REST. `GitHubLinks` uses GraphQL for links that REST lacks: closing pull requests, duplicates, task lists and, on Enterprise Server, parents and children. REST lists pull requests as issues too, so these have to be filtered out.
+- **GitLab** uses GraphQL for work items and REST for everything else; `GitLabClient` combines the two. Epics belong to groups, so a work item's `WorkspacePath` is not always a workspace that can be opened. Mentions, duplicates, moves and clones only show in system notes, whose texts `GitLabLinks` recognizes.
 - **Gitea** and **Forgejo** have their own, independent public types. Everything else is in `Gitea/Internal`, which both use, so never use the public types of either vendor there. Their APIs differ slightly, so recognize that by what a response contains, not by the platform. Most lists below an issue or pull request have no `Link` header; read those with `GiteaPaging`. Only the timeline of an issue tells which pull requests close it, so `GiteaLinks` finds the opposite direction in texts.
-- **Azure DevOps** shares `AzureDevOpsOrganization` between the items of an organization. It caches work item types, which are needed to map customizable state names to `WorkItemState`. Work items belong to the project, even when the workspace is a single repository.
+- **Azure DevOps** shares `AzureDevOpsOrganization` between the items of an organization. Anonymous requests must be for a single project, see `SharedPath`. It caches work item types, which are needed to map customizable state names to `WorkItemState`. Work items belong to the project, even when the workspace is a single repository.
 
 The README documents the vendor-specific behavior users see, including a table that maps concepts between vendors. Update it when that behavior changes.
 

@@ -58,61 +58,90 @@ internal sealed class GitHubWorkItem(WebApiClient api, IssueDto issue) : IWorkIt
 
     private string ApiPath => $"repos/{WorkspacePath}/issues/{Id}";
 
-    public async Task<IWorkItem?> GetParentAsync(CancellationToken cancellationToken = default)
-    {
-        var path = $"{ApiPath}/parent";
-        if (!_hasRestHierarchy)
-        {
-            var links = await GitHubLinks.GetParentAsync(api, WorkspacePath, issue.Number, cancellationToken).ConfigureAwait(false);
-            if (links.Count == 0)
-                return null;
-
-            path = IssuePath(links[0]);
-        }
-
-        var parent = await api.FindAsync<IssueDto>(path, cancellationToken).ConfigureAwait(false);
-        return parent is null ? null : new GitHubWorkItem(api, parent);
-    }
-
-    public async IAsyncEnumerable<IWorkItem> GetChildrenAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        if (!_hasRestHierarchy)
-        {
-            var links = await GitHubLinks.GetSubIssuesAsync(api, WorkspacePath, issue.Number, cancellationToken).ConfigureAwait(false);
-            var issues = await Task.WhenAll(
-                links.Select(link => api.FindAsync<IssueDto>(IssuePath(link), cancellationToken))).ConfigureAwait(false);
-            foreach (var child in issues.OfType<IssueDto>())
-                yield return new GitHubWorkItem(api, child);
-            yield break;
-        }
-
-        var children = api.GetPagedAsync<IssueDto>($"{ApiPath}/sub_issues?per_page=100", cancellationToken);
-        await foreach (var child in children.ConfigureAwait(false))
-            yield return new GitHubWorkItem(api, child);
-    }
-
-    public async IAsyncEnumerable<IWorkItem> GetRelatedWorkItemsAsync(
+    public async IAsyncEnumerable<LinkedWorkItem> GetLinkedWorkItemsAsync(
+        WorkItemRelationships filter = WorkItemRelationships.All,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // Both lists are usually a single page, so requesting them at the same time beats streaming them one after the other.
-        var related = await Task.WhenAll(
-            api.GetAllPagesAsync<IssueDto>($"{ApiPath}/dependencies/blocked_by?per_page=100", cancellationToken),
-            api.GetAllPagesAsync<IssueDto>($"{ApiPath}/dependencies/blocking?per_page=100", cancellationToken)).ConfigureAwait(false);
-        foreach (var other in related.SelectMany(issues => issues))
-            yield return new GitHubWorkItem(api, other);
+        var links = new LinkCollector<IWorkItem, WorkItemRelationships>(filter, this);
+        var parent = _hasRestHierarchy && links.Wants(WorkItemRelationships.Parent)
+            ? api.FindAsync<IssueDto>($"{ApiPath}/parent", cancellationToken)
+            : Task.FromResult<IssueDto?>(null);
+        var children = GetIssuesAsync(_hasRestHierarchy ? WorkItemRelationships.Child : WorkItemRelationships.None, "sub_issues");
+        var blockers = GetIssuesAsync(WorkItemRelationships.Blocker, "dependencies/blocked_by");
+        var blocked = GetIssuesAsync(WorkItemRelationships.Blocked, "dependencies/blocking");
+        var timeline = links.Wants(WorkItemRelationships.Mentioning | WorkItemRelationships.Mentioned)
+            ? GitHubLinks.GetTimelineAsync(api, WorkspacePath, Id, cancellationToken)
+            : Task.FromResult<(List<IssueDto>, List<string>)>(([], []));
+        await Task.WhenAll(parent, children, blockers, blocked, timeline).ConfigureAwait(false);
+
+        if (await parent.ConfigureAwait(false) is { } found)
+            links.Add(WorkItemRelationships.Parent, new GitHubWorkItem(api, found));
+        AddIssues(WorkItemRelationships.Child, await children.ConfigureAwait(false));
+
+        // GraphQL refuses anonymous requests. Servers don't have task lists.
+        if (!api.IsAnonymous)
+        {
+            var relationships = WorkItemRelationships.Original | WorkItemRelationships.Duplicate
+                | (_hasRestHierarchy
+                    ? WorkItemRelationships.Tracking | WorkItemRelationships.Tracked
+                    : WorkItemRelationships.Parent | WorkItemRelationships.Child);
+            await GitHubLinks.AddWorkItemLinksAsync(
+                api, WorkspacePath, issue.Number, links, relationships, cancellationToken).ConfigureAwait(false);
+        }
+
+        AddIssues(WorkItemRelationships.Blocker, await blockers.ConfigureAwait(false));
+        AddIssues(WorkItemRelationships.Blocked, await blocked.ConfigureAwait(false));
+
+        var (sources, comments) = await timeline.ConfigureAwait(false);
+        AddIssues(WorkItemRelationships.Mentioning, sources.Where(source => source.PullRequest is null));
+        foreach (var (path, id) in FindReferences(comments))
+            links.Add(WorkItemRelationships.Mentioned, path, id);
+
+        var linked = await links.ResolveAsync(
+            (path, id) => GitHubLinks.FindWorkItemAsync(api, path, id, cancellationToken)).ConfigureAwait(false);
+        foreach (var (item, relationships) in linked)
+            yield return new LinkedWorkItem(item, relationships);
+
+        Task<List<IssueDto>> GetIssuesAsync(WorkItemRelationships relationship, string path) =>
+            links.Wants(relationship)
+                ? api.GetAllPagesAsync<IssueDto>($"{ApiPath}/{path}?per_page=100", cancellationToken)
+                : Task.FromResult<List<IssueDto>>([]);
+
+        void AddIssues(WorkItemRelationships relationship, IEnumerable<IssueDto> issues)
+        {
+            foreach (var other in issues)
+                links.Add(relationship, new GitHubWorkItem(api, other));
+        }
     }
 
-    public async IAsyncEnumerable<IPullRequest> GetPullRequestsAsync(
+    public async IAsyncEnumerable<LinkedPullRequest> GetPullRequestsAsync(
+        PullRequestRelationships filter = PullRequestRelationships.All,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var links = await GitHubLinks.GetClosingPullRequestsAsync(api, WorkspacePath, issue.Number, cancellationToken).ConfigureAwait(false);
-        var pulls = await Task.WhenAll(links.Select(link => api.FindAsync<PullRequestDto>(
-            $"repos/{link.Repository.NameWithOwner}/pulls/{link.Number}", cancellationToken))).ConfigureAwait(false);
-        foreach (var pull in pulls.OfType<PullRequestDto>().OrderByDescending(pull => pull.CreatedAt))
+        var links = new LinkCollector<IPullRequest, PullRequestRelationships>(filter);
+
+        // This needs GraphQL, which refuses anonymous requests.
+        if (!api.IsAnonymous && links.Wants(PullRequestRelationships.Closes))
         {
-            // Only the source of a pull request can be without a repository.
-            yield return new GitHubPullRequest(api, pull.Base.Repo!, pull);
+            var closing = await GitHubLinks.GetClosingPullRequestsAsync(
+                api, WorkspacePath, issue.Number, cancellationToken).ConfigureAwait(false);
+            foreach (var link in closing)
+                links.Add(PullRequestRelationships.Closes, link.Repository.NameWithOwner, link.Number.ToString(CultureInfo.InvariantCulture));
         }
+
+        if (links.Wants(PullRequestRelationships.Mentions | PullRequestRelationships.MentionedBy))
+        {
+            var (sources, comments) = await GitHubLinks.GetTimelineAsync(api, WorkspacePath, Id, cancellationToken).ConfigureAwait(false);
+            foreach (var source in sources.Where(source => source.PullRequest is not null).Select(source => new GitHubWorkItem(api, source)))
+                links.Add(PullRequestRelationships.Mentions, source.WorkspacePath, source.Id);
+            foreach (var (path, id) in FindReferences(comments))
+                links.Add(PullRequestRelationships.MentionedBy, path, id);
+        }
+
+        var linked = await links.ResolveAsync(
+            (path, id) => GitHubLinks.FindPullRequestAsync(api, path, id, cancellationToken)).ConfigureAwait(false);
+        foreach (var (pull, relationships) in linked.OrderByDescending(link => link.Item.CreatedAt))
+            yield return new LinkedPullRequest(pull, relationships);
     }
 
     public async IAsyncEnumerable<IDiscussion> GetDiscussionsAsync(
@@ -123,5 +152,7 @@ internal sealed class GitHubWorkItem(WebApiClient api, IssueDto issue) : IWorkIt
             yield return GitHubMapping.Discussion(comment);
     }
 
-    private static string IssuePath(LinkDto link) => $"repos/{link.Repository.NameWithOwner}/issues/{link.Number}";
+    /// <summary>Finds what the description and comments mention.</summary>
+    private IEnumerable<(string WorkspacePath, string Id)> FindReferences(IEnumerable<string> comments) =>
+        comments.Prepend(issue.Body).SelectMany(text => GitHubLinks.FindReferences(text, WorkspacePath, Url));
 }
