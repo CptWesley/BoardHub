@@ -10,3 +10,4 @@ Verify any file/type/command still exists before relying on an entry.
 - [2026-12-30-single-package.md](2026-12-30-single-package.md): why the six packages became one, and how to check that the public API stayed the same.
 - [2026-12-30-linked-items.md](2026-12-30-linked-items.md): what every vendor tells about how items are linked, where that is hidden, and what works without authentication.
 - [2026-12-31-release-workflow.md](2026-12-31-release-workflow.md): how the CI and release workflow is set up, and how to rehearse it locally.
+- [2026-12-31-flaky-net48-tests.md](2026-12-31-flaky-net48-tests.md): why parallel requests got each other's responses from `StubServer` on .NET Framework, and how to reproduce failures that only CI has.

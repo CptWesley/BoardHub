@@ -39,14 +39,27 @@ internal sealed class StubServer : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var key = $"{request.Method} {request.RequestUri!.PathAndQuery}";
-        var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+        int index;
+        HttpResponseMessage? response = null;
+
+        // Before anything asynchronous, so that parallel requests get their responses in the order they were sent. Reading the
+        // body continues on another thread on .NET Framework.
         lock (_responses)
         {
-            Requests.Add((key, request.Headers.Authorization?.ToString(), body));
+            index = Requests.Count;
+            Requests.Add((key, request.Headers.Authorization?.ToString(), null));
             Hosts.Add(request.RequestUri.Host);
-            return _responses.TryGetValue(key, out var queue) && queue.Count > 0
-                ? queue.Dequeue()
-                : throw new InvalidOperationException($"Unexpected request: {key}");
+            if (_responses.TryGetValue(key, out var queue) && queue.Count > 0)
+                response = queue.Dequeue();
         }
+
+        if (request.Content is not null)
+        {
+            var body = await request.Content.ReadAsStringAsync(cancellationToken);
+            lock (_responses)
+                Requests[index] = Requests[index] with { Body = body };
+        }
+
+        return response ?? throw new InvalidOperationException($"Unexpected request: {key}");
     }
 }
